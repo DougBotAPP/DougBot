@@ -442,6 +442,10 @@ html:not([data-pointer]) .cal-chip:focus-visible {
 }
 /* A narrow column says when it starts: a range cut at the edge reads as another time. */
 @container (max-width: 76px) {
+  /* Beside the open panel, keep short meeting names on two lines at the time label's size. */
+  .cal-chip--block .cal-chip__name {
+    font-size: 11.5px;
+  }
   .cal-chip__end {
     display: none;
   }

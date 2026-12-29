@@ -27,7 +27,7 @@ function setup(empty = "", count = 1) {
   function Box() {
     const [value, setValue] = useState("");
     return (
-      <fieldset onKeyDown={(event) => events.push(event.key)}>
+      <fieldset className="ac-locked" onKeyDown={(event) => events.push(event.key)}>
         <Composer
           value={value}
           onChange={setValue}

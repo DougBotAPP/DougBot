@@ -457,8 +457,11 @@ html:not([data-pointer]) .ap-mi__mission:focus-visible {
 
 /* ── Details (in the DetailsDialog) ────────────────────────────────────── */
 /* It uses the window's sides (what it will do beside why and how), and stays clear of the notice island on top. */
-.ac-details.ap-dialog {
-  width: min(1180px, calc(100% - 48px));
+/* On phones keep the kit's full-width sheet. */
+@media (min-width: 641px) {
+  .ac-details.ap-dialog {
+    width: min(1180px, calc(100% - 48px));
+  }
 }
 @media (min-width: 761px) and (min-height: 720px) {
   .ac-details.ap-dialog {

@@ -3,9 +3,10 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import { List } from "@dougbot/ui";
 import { act, cleanup, fireEvent, renderHook, within } from "@testing-library/react";
 import { RuleLevelRow, useRuleDraft } from "@/components/AccessLevels";
-import { DatabaseConnectFlow, DatabaseReconnectDialog, DatabaseRow } from "@/components/DatabaseConnect";
+import { DatabaseConnectFlow, DatabaseIcon, DatabaseReconnectDialog, DatabaseRow } from "@/components/DatabaseConnect";
 import { MailConnectFlow, MailReconnectDialog, MailRow } from "@/components/MailConnect";
 import { ADA_ID, ATLAS_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderPage, screen, settle } from "./render";
@@ -271,10 +272,8 @@ test("0901c68d19, 2af43d12a6, 0e5f266106, 3767d9f9ab, 29d72b8f18: account rows k
             });
         }
       }
-  await renderPage(
-    cases.map((c) => c.node),
-    { api, org: true },
-  );
+  // These lists provide the inline-size containers that move controls below the name.
+  await renderPage(<List className="connected-list">{cases.map((c) => c.node)}</List>, { api, org: true });
   const rows = document.querySelectorAll(".connected-row");
   expect(rows.length).toBe(cases.length);
   for (const [i, { key, admin, count, status, detail, extra }] of cases.entries()) {
@@ -347,7 +346,7 @@ test("832a2c0819: rule toggles identify their own panels and keep unsaved fields
           <RuleLevelRow
             key={label}
             name={label}
-            icon={<span />}
+            icon={<DatabaseIcon />}
             label={label}
             count={count}
             value={value}
@@ -360,7 +359,7 @@ test("832a2c0819: rule toggles identify their own panels and keep unsaved fields
         ),
       });
     }
-  await renderPage(<ul>{rows.map((r) => r.node)}</ul>, { api, org: true });
+  await renderPage(<ul className="level-list">{rows.map((r) => r.node)}</ul>, { api, org: true });
   const ids = new Set<string>();
   for (const { label, value } of rows) {
     const button = screen().queryByRole("button", { name: label });
