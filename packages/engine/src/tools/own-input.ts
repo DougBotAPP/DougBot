@@ -77,8 +77,7 @@ const FILTERS = new Set([
   "labels",
 ]);
 const snake = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
-const isOption = (key: string) => OPTIONS.has(snake(key)) || snake(key).startsWith("include_");
-const isFilter = (key: string) => FILTERS.has(snake(key));
+const isOptionSnake = (s: string) => OPTIONS.has(s) || s.startsWith("include_");
 
 const CHANGES = new Set(["edit", "change", "modify", "set", "move", "add", "attach", "save"]);
 const LOOKS = new Set(["get", "open", "view", "show", "fetch"]);
@@ -145,14 +144,32 @@ export const stepsOf = (path: string) => path.replaceAll("[]", ".[]").split(".")
 
 /** Fields a reading tool doesn't have, left out when the rest of the call still says what to read. */
 function withoutExtras(name: string, fields: Input, input: Input): { input: Input; said: string[] } | null {
-  const extra = Object.keys(input).filter((k) => !(k in fields));
-  const filters = extra.filter(isFilter);
-  if (extra.length === 0 || extra.some((k) => !isOption(k) && !isFilter(k))) return null;
-  const kept = Object.fromEntries(Object.entries(input).filter(([k]) => k in fields));
-  const reads = Object.values(kept).some((v) => says(v) || (Array.isArray(v) && v.length > 0));
-  if (filters.length > 0 && !reads) return null;
+  const options: string[] = [];
+  const filters: string[] = [];
+  const kept: Input = {};
+  let reads = false;
+  for (const k of Object.keys(input)) {
+    const v = input[k];
+    if (k in fields) {
+      if (k === "__proto__") {
+        Object.defineProperty(kept, k, { value: v, enumerable: true, writable: true, configurable: true });
+      } else {
+        kept[k] = v;
+      }
+      if (!reads && (says(v) || (Array.isArray(v) && v.length > 0))) reads = true;
+      continue;
+    }
+    const s = snake(k);
+    if (FILTERS.has(s)) {
+      filters.push(k);
+    } else if (isOptionSnake(s)) {
+      options.push(k);
+    } else {
+      return null;
+    }
+  }
+  if ((options.length === 0 && filters.length === 0) || (filters.length > 0 && !reads)) return null;
   const list = (keys: string[]) => keys.map((k) => `\`${k}\``).join(", ");
-  const options = extra.filter((k) => !filters.includes(k));
   return {
     input: kept,
     said: [

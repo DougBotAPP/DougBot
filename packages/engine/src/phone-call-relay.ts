@@ -170,7 +170,7 @@ export function openPhoneRelay(
   let upstream: PhoneRelayUpstreamSocket | null = null;
   let upstreamOpen = false;
   let closed = false;
-  const buffered: (string | Uint8Array)[] = [];
+  let buffered: (string | Uint8Array)[] = [];
 
   const shutdown = (fromUpstream: boolean, code = 1000, reason = "ended") => {
     if (closed) return;
@@ -190,9 +190,12 @@ export function openPhoneRelay(
       open: () => {
         if (closed) return;
         upstreamOpen = true;
-        while (buffered.length > 0) {
-          const next = buffered.shift();
-          if (next !== undefined) upstream?.send(next);
+        if (buffered.length === 0) return;
+        const queued = buffered;
+        buffered = [];
+        for (const next of queued) {
+          if (closed) break;
+          upstream?.send(next);
         }
       },
       text: (data) => {

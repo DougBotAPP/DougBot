@@ -1,5 +1,50 @@
 // Evidence on one click (docs/adr/doug-0152-auditable-ai-governance.md, part 3).
-export * from "./controls";
-export * from "./governance";
-export * from "./pack";
-export * from "./sources";
+export {
+  CONTROLS,
+  type Control,
+  type ControlStandard,
+  type ControlSupport,
+  controlLocale,
+  type EvidenceKey,
+} from "./controls";
+export { DATA_FLOWS_NOTE, governanceEvidenceSources, monthsOf, signerOf } from "./governance";
+export {
+  buildEvidencePack,
+  controlsCsv,
+  EVIDENCE_FILES,
+  EVIDENCE_MAX_DAYS,
+  type EvidencePack,
+  type EvidencePackMeta,
+  evidenceRangeProblem,
+  MANIFEST_FILE,
+  SIGNATURE_FILE,
+  statementOfApplicability,
+} from "./pack";
+export {
+  type AccessReview,
+  type AccessReviews,
+  type AiIncidents,
+  type AiInventory,
+  APPROVAL_RULE_ACTIONS,
+  type ApprovalDecision,
+  type AuditTrailFile,
+  availableSources,
+  createEvidenceSources,
+  EVIDENCE_LIST_MAX,
+  EVIDENCE_TRAIL_MAX,
+  type EvidenceAiSystem,
+  type EvidenceIntegrity,
+  type EvidenceRange,
+  type EvidenceSignature,
+  type EvidenceSources,
+  GUARDRAIL_HISTORY_ACTIONS,
+  type HistoryRow,
+  type ImpactAssessment,
+  type ImpactAssessments,
+  NOT_AVAILABLE,
+  type Oversight,
+  type PluggableSource,
+  type ProviderDataFlows,
+  UNSIGNED,
+  type Unavailable,
+} from "./sources";

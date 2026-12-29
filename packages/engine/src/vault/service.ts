@@ -20,7 +20,29 @@ import type {
 } from "@dougbot/tokens/vault";
 
 export type { VaultOriginRule } from "@dougbot/adapters";
-export * from "@dougbot/tokens/vault";
+export {
+  type SecretToVaultInput,
+  VAULT_USE_ACTIONS,
+  type VaultAccess,
+  type VaultConnectField,
+  type VaultConnectInput,
+  type VaultConnectionPatch,
+  type VaultConnectionStatus,
+  type VaultContactFields,
+  type VaultImportResult,
+  type VaultItem,
+  type VaultItemDetail,
+  type VaultItemInput,
+  type VaultItemKind,
+  type VaultItemPatch,
+  type VaultKeysImportInput,
+  type VaultKeysImportResult,
+  type VaultMatch,
+  type VaultScope,
+  type VaultSourceInfo,
+  type VaultUse,
+  type VaultUseAction,
+} from "@dougbot/tokens/vault";
 
 export interface VaultDeps {
   db: Database;

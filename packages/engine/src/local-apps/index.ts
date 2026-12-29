@@ -1,12 +1,154 @@
-export * from "./app-events";
-export * from "./errors";
-export * from "./records";
-export * from "./releases";
-export * from "./rpc";
-export * from "./scan";
-export * from "./service";
-export * from "./site-auth";
-export * from "./starters";
-export * from "./sync";
-export * from "./tools";
-export * from "./types";
+export { createAppBinding, emitAppEvent, listAppBindings, processAppEventJob, triggerAppAgent } from "./app-events";
+export { listAppErrors, recordAppError } from "./errors";
+export {
+  type AppRecordContext,
+  type AppRecordMutation,
+  aggregateAppRecords,
+  appRecordsTopic,
+  createAppRecord,
+  deleteAppRecord,
+  getAppRecord,
+  listAppRecords,
+  syncAppCollections,
+  updateAppRecord,
+  writeAppRecordsFromAgent,
+} from "./records";
+export {
+  checkSlugAvailability,
+  type PublishAppInput,
+  publishAppRelease,
+  reserveSlug,
+  rollbackAppRelease,
+  unpublishApp,
+} from "./releases";
+export {
+  appValueHoldsSecret,
+  classifyToolForRpc,
+  fitResult,
+  type LocalAppRpcDeps,
+  RPC_ARGS_MAX_BYTES,
+  RPC_PER_APP_PER_MIN,
+  RPC_PER_CONNECTOR_PER_MIN,
+  RPC_RESULT_MAX_BYTES,
+  RPC_TIMEOUT_MS,
+  runLocalAppRpc,
+} from "./rpc";
+export {
+  APP_SCANNER_VERSION,
+  appHtmlHash,
+  scanApp,
+  scanAppDlpText,
+  validateAppManifest,
+  versionManifest,
+  withoutPlainBasic,
+} from "./scan";
+export {
+  appReleaseView,
+  canPublishLocalApp,
+  createAppInvite,
+  getAppSite,
+  getLocalApp,
+  getLocalAppDocument,
+  type LocalAppsDeps,
+  listAppCollections,
+  listAppReleases,
+  listApps,
+  listAppUsers,
+  listLocalApps,
+  newLocalAppId,
+  removeLocalApp,
+  requireAppPublisher,
+  requireVisibleApp,
+  restoreStarterLocalApp,
+  revokeAppSession,
+  saveLocalApp,
+  setAppSitePaused,
+  updateAppAccess,
+  updateLocalApp,
+} from "./service";
+export {
+  APP_CODES_PER_ORG_DAY,
+  APP_SSO_CODE_MS,
+  type AppSessionGrant,
+  acceptAppInviteToken,
+  appEmail,
+  endAppSession,
+  type HostedApp,
+  hostedAppHtml,
+  loadHostedApp,
+  mintAppSsoCode,
+  opensToGuests,
+  redeemAppSsoCode,
+  requestAppEmailOtp,
+  resolveAppSession,
+  setAppSuspended,
+  takesExternals,
+  verifyAppEmailOtp,
+} from "./site-auth";
+export { ensureStarterApps, isStarterAppId, STARTER_APPS, type StarterAppDef } from "./starters";
+export {
+  type AppSyncOptions,
+  type DraftRevision,
+  extractArtifactPage,
+  parseUsesFromHtml,
+  pruneRevisions,
+  syncLocalAppFromArtifact,
+  syncLocalAppInTransaction,
+} from "./sync";
+export { createLocalAppsToolSource, DOUGBOT_APPS_SDK_MANUAL, type LocalAppsToolsDeps } from "./tools";
+export {
+  type AppAccessEntry,
+  type AppAuthPolicy,
+  type AppBindingView,
+  type AppCollectionManifest,
+  type AppCollectionView,
+  type AppDbAggregateInput,
+  type AppDbAggregateResult,
+  type AppDbFilter,
+  type AppDbFilterOp,
+  type AppDbListInput,
+  type AppDbListResult,
+  type AppEnvironment,
+  type AppErrorView,
+  type AppFieldType,
+  type AppFindingSeverity,
+  type AppGuestMessage,
+  type AppHostAction,
+  type AppHostController,
+  type AppHostMessage,
+  type AppHostOptions,
+  type AppInviteView,
+  type AppLibrary,
+  type AppManifestV1,
+  type AppPreset,
+  type AppPrincipal,
+  type AppRecordView,
+  type AppReleaseView,
+  type AppRuntimeEvent,
+  type AppScanFinding,
+  type AppScanReport,
+  type AppSiteView,
+  type AppUserView,
+  type AppVisibility,
+  type DeclaredConnectorUse,
+  isValidSlug,
+  LOCAL_APP_HTML_MAX_BYTES,
+  LOCAL_APP_ID,
+  LOCAL_APP_NAME_MAX,
+  LOCAL_APP_STATE_BYTES,
+  LOCAL_APP_STATE_KEYS_MAX,
+  LOCAL_APP_USES_MAX,
+  LOCAL_APP_VERSIONS,
+  LOCAL_APPS_MAX,
+  type LocalAppDocument,
+  type LocalAppRpcErrorCode,
+  type LocalAppRpcRequest,
+  type LocalAppRpcResult,
+  type LocalAppVersionSummary,
+  type LocalAppView,
+  normalizeAppSlug,
+  normalizeLocalAppName,
+  parseDeclaredConnectorUses,
+  RESERVED_SLUGS,
+  validateUses,
+} from "./types";

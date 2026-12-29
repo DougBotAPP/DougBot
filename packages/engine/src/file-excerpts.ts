@@ -39,6 +39,7 @@ function exactRows(text: string, first: string, spans: Span[], find: string) {
     !headers.every((s) => /^\p{L}[\p{L}\p{M}\p{N} _-]{0,47}$/u.test(s))
   )
     return;
+  const findLower = find.toLowerCase();
   const lines: string[] = [];
   for (const { from, to } of spans) {
     if (text[from - 1] !== "\n" || (to < text.length && text[to] !== "\n")) return;
@@ -46,9 +47,8 @@ function exactRows(text: string, first: string, spans: Span[], find: string) {
       .slice(from, to)
       .split(sep)
       .map((s) => s.trim());
-    if (cells.length !== headers.length || cells.some((v) => /[\r\n]/.test(v))) return;
-    if (cells[0]?.toLowerCase() === find.toLowerCase())
-      lines.push(cells.map((cell, i) => `${headers[i]}=${cell}`).join(" | "));
+    if (cells.length !== headers.length || cells.some((v) => v.includes("\r") || v.includes("\n"))) return;
+    if (cells[0]?.toLowerCase() === findLower) lines.push(cells.map((cell, i) => `${headers[i]}=${cell}`).join(" | "));
   }
   const result = lines.join("\n");
   if (result && result.length <= 480) return `[Exact rows by first column]\n${result}`;
@@ -77,10 +77,16 @@ export function findInFile(
     throw Error(`Use 1-${FIND_LIMIT} characters of nonblank text for find.`);
   const start = options.start ?? 0;
   const from = boundary(text, Math.max(offset, start));
-  // Plain CSV has one row per line. Quoted cells may span lines, so keep their context.
-  const rows = options.csv && !text.includes('"');
   const first = options.csv ? (text.slice(start, start + 301).split("\n", 1)[0] ?? "") : "";
-  const code = rows ? csvCode(find, first) : undefined;
+  // Plain CSV has one row per line. Quoted cells may span lines, so keep their context.
+  // Check csvCode before scanning multi-MB CSVs for quotes; non-code queries only check on a match.
+  let rows: boolean | undefined = options.csv ? undefined : false;
+  const rawCode = options.csv ? csvCode(find, first) : undefined;
+  let code: string | undefined;
+  if (rawCode) {
+    if (rows === undefined) rows = !text.includes('"');
+    if (rows) code = rawCode;
+  }
   const pattern = code
     ? `(?<![\\p{L}\\p{N}_-])${code}(?![\\p{L}\\p{N}_-])`
     : find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -92,10 +98,14 @@ export function findInFile(
   for (let hit = needle.exec(text); hit; hit = needle.exec(text)) {
     let left = boundary(text, Math.max(start, hit.index - 140));
     let right = boundary(text, Math.min(text.length, needle.lastIndex + 220));
+    if (rows === undefined) rows = !text.includes('"');
     if (rows) {
-      left += text.slice(left, hit.index).lastIndexOf("\n") + 1;
-      const end = text.slice(needle.lastIndex, right).indexOf("\n");
-      if (end !== -1) right = needle.lastIndex + end;
+      if (hit.index > left) {
+        const prevNl = text.lastIndexOf("\n", hit.index - 1);
+        if (prevNl >= left) left = prevNl + 1;
+      }
+      const nextNl = text.indexOf("\n", needle.lastIndex);
+      if (nextNl !== -1 && nextNl < right) right = nextNl;
     }
     const prev = spans.at(-1);
     const overlap = prev && left <= prev.to;

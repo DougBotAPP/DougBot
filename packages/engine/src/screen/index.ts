@@ -3,8 +3,73 @@
  * words (and on images), check conditions, run plans. The agent browser is
  * its first surface; desktop computer use reuses it as is.
  */
-export * from "./checks";
-export * from "./observation";
-export * from "./plan";
-export * from "./report";
-export * from "./targets";
+export { type ConditionResult, checkCondition, type FoundInPage, findDismiss, findInPage, TRUE_AT } from "./checks";
+export {
+  clipLines,
+  createLookMemory,
+  describeElement,
+  diffObservations,
+  FRESH_LOOK_MS,
+  type InputTraits,
+  KNOWN_LOOK_MS,
+  observeSnapshot,
+  SCREEN_NOUN,
+  type ScreenChanges,
+  type ScreenElement,
+  type ScreenImage,
+  type ScreenMark,
+  type ScreenObservation,
+  type ScreenRegion,
+  screenDigest,
+  screenOverview,
+  screenRef,
+  screenText,
+} from "./observation";
+export {
+  type ActTarget,
+  actsBeforeOpening,
+  CONTACT_LOOKUP_MS,
+  type ContactFieldReport,
+  type ContactFillReport,
+  EXPECT_GRACE_MS,
+  landedElsewhere,
+  MAX_CODE_BOXES,
+  MAX_WAIT_MS,
+  type PlanDeps,
+  type PlanReport,
+  runPlan,
+  type ScreenAction,
+  type ScreenActOutcome,
+  type ScreenStep,
+  type ScreenSurface,
+  type ScreenVerb,
+  type StepReport,
+  type StepStatus,
+  screenStepOf,
+} from "./plan";
+export {
+  contactReportText,
+  describeScreen,
+  type FormattedReport,
+  formatPlanReport,
+  LANDED_ELSEWHERE,
+  stepLabel,
+} from "./report";
+export {
+  COSTLY_PICK_AT,
+  createTargetCache,
+  type Located,
+  locateOnImage,
+  normalizeWords,
+  PICK_AT,
+  pageKey,
+  type ResolveInput,
+  resolveTarget,
+  type TargetCache,
+  type TargetFound,
+  type TargetMemory,
+  type TargetMissing,
+  type TargetResult,
+  type TargetUse,
+  targetKey,
+} from "./targets";

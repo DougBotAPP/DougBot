@@ -1,8 +1,102 @@
-export * from "./clients";
-export * from "./grants";
-export * from "./manage-tools";
-export * from "./mcp-sessions";
-export * from "./oauth";
-export * from "./revoke";
-export * from "./tools";
-export * from "./urls";
+export {
+  type AppDisplayKind,
+  type AppIdentity,
+  appIdentity,
+  CURSOR_CALLBACK,
+  cimdClientIdUrl,
+  cleanAppName,
+  type FetchAppDocument,
+  fetchAppDocument,
+  isLoopbackUrl,
+  type RegistrationResult,
+  type ResolvedApp,
+  redirectUriAllowed,
+  redirectUriMatches,
+  registerApp,
+  resetAppDocumentFailures,
+  resolveApp,
+  touchApp,
+} from "./clients";
+export {
+  type AppPrincipal,
+  type AppsList,
+  appPrincipal,
+  authenticateAppBearer,
+  createPersonalToken,
+  listApps,
+  purgeApps,
+  revokeGrant,
+  TOKEN_EXPIRY_DAYS,
+  touchGrant,
+} from "./grants";
+export { APP_MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools";
+export {
+  checkSubscribable,
+  closeMcpSession,
+  createMcpEventStream,
+  MCP_SESSION_TTL_MS,
+  MCP_STREAM_HEARTBEAT_MS,
+  MCP_STREAM_NOTICE,
+  type McpSessionRow,
+  type McpStreamDeps,
+  mayOpenStream,
+  mcpPostShape,
+  mcpSessionFor,
+  openMcpSession,
+  openMcpStreams,
+  purgeMcpSessions,
+  SUBSCRIBABLE_URIS,
+  setMcpSubscription,
+} from "./mcp-sessions";
+export {
+  type ConsentView,
+  consentView,
+  decideConsent,
+  exchangeCode,
+  type OauthDeps,
+  queueReceipt,
+  refreshTokens,
+  revokeToken,
+  startAuthorization,
+  type TokenResult,
+} from "./oauth";
+export { type RevokedBy, revokeAppGrants, revokeGrantTokens, revokeMemberApps, revokeUserApps } from "./revoke";
+export {
+  APP_TOOL_NAMES,
+  APP_WRITE_TOOL_NAMES,
+  type AppsServerExtra,
+  type AppsToolDeps,
+  appsInstructions,
+  buildAppsMcpServer,
+  cleanUntrusted,
+  createAppsMcpHandler,
+  errorResult,
+  holdWait,
+  listed,
+  mcpRequestHeaders,
+  openWaits,
+  type Progress,
+  type RegisterTool,
+  type ToolConfig,
+  toolError,
+  toolResult,
+  UNTRUSTED_NOTICE,
+  WAIT_MAX_S,
+} from "./tools";
+export {
+  ACCESS_TOKEN_PREFIX,
+  APP_LIMITS,
+  APP_SCOPES,
+  type AppAccess,
+  type AppScope,
+  appAccessOf,
+  appScopesFor,
+  appsUrls,
+  DCR_CLIENT_PREFIX,
+  normalizeResource,
+  PERSONAL_TOKEN_PREFIX,
+  parseScopes,
+  REFRESH_TOKEN_PREFIX,
+  randomBase62,
+  reachableFromInternet,
+} from "./urls";

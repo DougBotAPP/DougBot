@@ -14,7 +14,7 @@ export function batchById<R, T = never>(dispatch: (db: Executor, orgId: string, 
       pending = new Map();
       batches.set(db, pending);
     }
-    const key = JSON.stringify([orgId, id]);
+    const key = `${orgId}\0${id}`;
     const batch = pending.get(key);
     if (batch) {
       batch.items.push(...items);
