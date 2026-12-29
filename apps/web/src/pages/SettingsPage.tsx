@@ -969,7 +969,7 @@ function KeysSection() {
   // with it.
   if (live.length === 0 && plans > 0) return null;
   return (
-    <Card aria-labelledby="sec-keys">
+    <Card aria-labelledby="sec-keys" data-bring-over={!noKeys && !hold ? "" : undefined}>
       <CardHeader
         id="sec-keys"
         icon="key"

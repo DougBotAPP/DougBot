@@ -39,7 +39,7 @@
   font-size: 11px;
 }
 /* The card's action never shrinks, which two buttons on a phone need: here it may, so they wrap inside the card. */
-.ac-card__action:has(> .bring-over__acts) {
+[data-bring-over] > .ac-card__head > .ac-card__action {
   flex-shrink: 1;
   min-width: 0;
 }

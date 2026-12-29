@@ -72,10 +72,15 @@ html[data-desktop]
 }
 /* Painted in software (main.tsx `data-desktop-renderer`): every blur and endless loop is a repaint on the CPU, many
    times a second. Glass turns solid, and a loop runs once. */
+html[data-renderer="cpu"],
+html[data-renderer="cpu"] [data-theme],
 html[data-desktop-renderer="cpu"],
 html[data-desktop-renderer="cpu"] [data-theme] {
   --glass: var(--glass-solid);
 }
+html[data-renderer="cpu"] *,
+html[data-renderer="cpu"] *::before,
+html[data-renderer="cpu"] *::after,
 html[data-desktop-renderer="cpu"] *,
 html[data-desktop-renderer="cpu"] *::before,
 html[data-desktop-renderer="cpu"] *::after {

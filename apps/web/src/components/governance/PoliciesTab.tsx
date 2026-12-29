@@ -166,7 +166,7 @@ export function PoliciesTab({ overview }: { overview: GovernanceOverview }) {
         </>
       )}
       {dirty && !readOnly && (
-        <section className="agp-savebar" aria-label={t("governance.unsaved")}>
+        <section className="agp-savebar" aria-label={t("governance.unsaved")} data-has-hint="">
           <span className="agp-savebar__hint ac-iconline">
             <Icon name="edit" size={14} />
             <b>{t("governance.unsaved")}</b>

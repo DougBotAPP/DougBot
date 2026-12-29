@@ -1095,7 +1095,7 @@ export function Sidebar() {
           ) : (
             // The redesign (docs/adr/doug-0055-redesign-vidro.md): the official logo, the product's name over the
             // workspace's, and the collapse; Agora and the bell sit at the foot with the person.
-            <div className="sidebar__brand">
+            <div className="sidebar__brand" data-brand-pill="">
               <WorkspaceSwitcher brand={brand} />
               <Button {...collapseProps} size="sm" className="sidebar__collapse" />
             </div>
@@ -1722,6 +1722,8 @@ function SidebarChannels({
         data-kind="channel"
         data-unread={unread}
         data-muted={c.muted || undefined}
+        data-has-faces={faces && c.lastMessage && isClientRoom(c) ? "" : undefined}
+        data-has-abbr={!(faces && c.lastMessage && isClientRoom(c)) && !c.icon ? "" : undefined}
         {...(top
           ? {}
           : {
@@ -1987,7 +1989,13 @@ function MoreTools({
         align={home ? "end" : "start"}
         className="sidebar__more-menu"
         trigger={
-          <button ref={trigger} type="button" className="sidebar__item sidebar__more" title={t("shell.more")}>
+          <button
+            ref={trigger}
+            type="button"
+            className="sidebar__item sidebar__more"
+            data-has-count={hiddenCount > 0 ? "" : undefined}
+            title={t("shell.more")}
+          >
             <Icon name="more" />
             <span className="sidebar__item-label">{t("shell.more")}</span>
             {hiddenCount > 0 && <CountBadge aria-hidden="true">{badgeCount(hiddenCount)}</CountBadge>}
@@ -2300,6 +2308,8 @@ function AgentRow({
         data-unread={unread > 0}
         data-busy={busy}
         data-presence={shown?.presence}
+        data-has-avatar=""
+        data-two-lines={rowDoing || under ? "" : undefined}
         style={{ ...selectionSky(color), "--sel-glow-color": agentGradient(color)[1] } as CSSProperties}
         {...drag}
       >
@@ -2411,6 +2421,8 @@ function RightHandRow({
       onClick={onOpen}
       data-unread={unread > 0}
       data-right-hand=""
+      data-has-avatar=""
+      data-two-lines=""
     >
       <AgentAvatar agentId={a.id} name={a.name} size="sm" presence={shown?.presence ?? null} logo={!rail} />
       <span className="sidebar__item-text">
@@ -2470,6 +2482,7 @@ function PersonRow({
       title={[m.name, word, line?.text].filter(Boolean).join(" · ")}
       data-unread={unread > 0}
       data-presence={shown?.presence}
+      data-has-avatar=""
       onMouseEnter={onPrefetch}
       onFocus={onPrefetch}
       onClick={onOpen}
@@ -2593,6 +2606,7 @@ function WorkspaceMenu({
         onOpenChange={setOpen}
         anchor={trigger}
         closeLabel={t("common.close")}
+        hasYou={Boolean(you?.current)}
         // DougBot: no pixel horizon under it; the workspace's logo, or the Doug drawn by code.
         mark={<OrgMark logo={org.logo} size={82} />}
         title={org.name}
@@ -2647,7 +2661,7 @@ function YouOptions({ actions, onDone }: { actions: { current: AccountActions | 
     setTimeout(f, 0);
   };
   return (
-    <MenuOverlayGroup heading={t("shell.you")}>
+    <MenuOverlayGroup heading={t("shell.you")} you>
       <div className="mo-you">
         <MyFace size="lg" presence={a.who.presence} presenceLabel={a.who.presenceWord} />
         <span className="mo-you__text">

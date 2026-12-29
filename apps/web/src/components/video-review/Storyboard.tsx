@@ -76,7 +76,7 @@ const Rail = memo(function Rail({
     missing: w.unavailable,
   };
   return (
-    <div ref={rail} className="vr-story__rail">
+    <div ref={rail} className="vr-story__rail" data-few={items.length === 2 || items.length === 3 ? "" : undefined}>
       {items.map((item) => (
         <button
           type="button"

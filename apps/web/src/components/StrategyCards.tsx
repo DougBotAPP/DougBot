@@ -89,7 +89,7 @@ function SwapCard({ swap, live, channelId }: { swap: StrategySwap; live?: Strate
   if (swapLook(change) === "parts")
     return (
       <div {...common} className="st-card st-card--parts vd-glass">
-        <div className="st-card__line">
+        <div className="st-card__line" data-no-btn={!button ? "" : undefined}>
           <div className="st-card__words">
             <p className="st-card__about">
               {change.about}
@@ -162,7 +162,7 @@ function SwapCard({ swap, live, channelId }: { swap: StrategySwap; live?: Strate
           ))}
         </div>
       )}
-      <div className="st-card__foot">
+      <div className="st-card__foot" data-no-btn={!hasComparison(change) && !button ? "" : undefined}>
         {words.foot && <span>{words.foot}</span>}
         <div className="st-card__acts">
           {hasComparison(change) && (

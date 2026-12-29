@@ -9,19 +9,8 @@
  * filter (sizes snap to a 4 px grid, so a screen needs only a handful).
  */
 
-/** The pieces that bend: the floating controls, never long text or lists. */
-export const LENS_SELECTOR = [
-  ".dg-glass",
-  ".ac-tabbar__capsule",
-  ".channel__head-text",
-  ".channel__acts",
-  ".dm-who",
-  ".ac-composer",
-  ".ac-composer__plus",
-  ".sidebar__dock",
-  ".sidebar__jump",
-  ".sidebar__me",
-].join(", ");
+/** The pieces that bend: the floating controls over scrolling content, never nested sidebar children or flat headers. */
+export const LENS_SELECTOR = [".dg-glass", ".ac-tabbar__capsule", ".ac-composer", ".ac-composer__plus"].join(", ");
 
 /** Pixels of rim that bend, and how far the rim reaches for what it shows. */
 export const LENS_RIM = 14;
@@ -102,6 +91,7 @@ export function installLiquidGlass(doc: Document = document): () => void {
     root.dataset.desktop ||
     root.dataset.shape === "lab" ||
     root.dataset.desktopRenderer === "cpu" ||
+    root.dataset.renderer === "cpu" ||
     !lensSupported(win.CSS) ||
     reduced ||
     typeof win.ResizeObserver !== "function"

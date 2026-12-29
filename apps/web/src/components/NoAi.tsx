@@ -70,13 +70,14 @@ export function NoAiBanner({ agentIds, dmAgentId }: { agentIds: string[]; dmAgen
     if (aiStateOf(status.data, dmAgentId) !== "no_ai") return null;
     const agent = dir.agentById.get(dmAgentId);
     const name = agent?.name ?? t("channel.unknownAgent");
+    const canConnect = mayConnectAi(agent, me.user.id, org);
     return (
-      <div className="noai-banner ac-actline" role="status">
+      <div className="noai-banner ac-actline" role="status" data-has-action={canConnect ? "" : undefined}>
         <span className="noai-banner__text ac-iconline">
           <Icon name="plug" size={16} />
           <b>{t(noAiStatusKey(status.data, dmAgentId), agentGrammar(name))}</b>
         </span>
-        {mayConnectAi(agent, me.user.id, org) && (
+        {canConnect && (
           <Button size="sm" onClick={() => connect.open({ agentId: dmAgentId, chat: true })}>
             {t("noAi.action")}
           </Button>
@@ -91,7 +92,7 @@ export function NoAiBanner({ agentIds, dmAgentId }: { agentIds: string[]; dmAgen
   const lone = agentIds.length === 1 ? dir.agentById.get(agentIds[0] ?? "") : undefined;
   const theirs = lone !== undefined && lone.ownerUserId !== me.user.id && !isRightHand(lone);
   return (
-    <div className="noai-banner ac-actline" role="status">
+    <div className="noai-banner ac-actline" role="status" data-has-action="">
       <span className="noai-banner__text ac-iconline">
         <Icon name="plug" size={16} />
         {/* Asking in the chat is understood only where Jev reads the message (`ai-intent.ts`). */}

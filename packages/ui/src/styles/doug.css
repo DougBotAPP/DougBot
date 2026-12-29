@@ -201,18 +201,7 @@ pre,
 }
 /* The lens: on Chromium the floating pieces' rims bend the backdrop (packages/ui/src/brand/liquid-glass.ts sets
    `--dg-lens` and `<html data-glass-lens>`); a no-op stands in until a piece has its filter. */
-[data-theme][data-glass-lens]:not([data-shape="lab"])
-:is(
-  .dg-glass,
-  .channel__head-text,
-  .channel__acts,
-  .dm-who,
-  .ac-composer,
-  .ac-composer__plus,
-  .sidebar__dock,
-  .sidebar__jump,
-  .sidebar__me
-) {
+[data-theme][data-glass-lens]:not([data-shape="lab"]) :is(.dg-glass, .ac-composer, .ac-composer__plus) {
   -webkit-backdrop-filter: var(--dg-lens, blur(0px)) blur(var(--dg-blur)) saturate(var(--dg-saturate));
   backdrop-filter: var(--dg-lens, blur(0px)) blur(var(--dg-blur)) saturate(var(--dg-saturate));
 }
@@ -232,8 +221,6 @@ pre,
 /* ── Sidebar: floating glass panel (`.side`), glass hierarchy inside ── */
 [data-theme] .sidebar {
   background: var(--db-vidro);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--dg-luz) 5.1%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--dg-luz) 7.1%, transparent),
@@ -407,8 +394,6 @@ pre,
   box-shadow:
     var(--dg-edge),
     0 6px 18px -10px var(--dg-sombra-media);
-  -webkit-backdrop-filter: blur(var(--dg-blur, 20px)) saturate(var(--dg-saturate, 140%));
-  backdrop-filter: blur(var(--dg-blur, 20px)) saturate(var(--dg-saturate, 140%));
 }
 /* A tool's own drag grip has no room between the dock's icons: the order is set in Personalizar (More's menu) and the
    section keeps its grip. */
@@ -611,8 +596,6 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
   border-radius: 999px;
   background: var(--dg-pill);
   box-shadow: var(--dg-edge), var(--dg-shadow);
-  -webkit-backdrop-filter: blur(var(--dg-blur)) saturate(var(--dg-saturate));
-  backdrop-filter: blur(var(--dg-blur)) saturate(var(--dg-saturate));
 }
 [data-theme] .channel__title {
   font-size: 16px;
@@ -651,8 +634,6 @@ html[data-theme]:not([data-surface="extension"]) .channel__title-hash {
   border-radius: 999px;
   background: var(--dg-pill);
   box-shadow: var(--dg-edge), var(--dg-shadow);
-  -webkit-backdrop-filter: blur(var(--dg-blur)) saturate(var(--dg-saturate));
-  backdrop-filter: blur(var(--dg-blur)) saturate(var(--dg-saturate));
 }
 [data-theme] .channel__acts .ac-btn--icon,
 [data-theme] .channel__acts .channel__icon {
@@ -671,8 +652,6 @@ html[data-theme]:not([data-surface="extension"]) .channel__title-hash {
   border-radius: 999px;
   background: var(--dg-pill);
   box-shadow: var(--dg-edge), var(--dg-shadow);
-  -webkit-backdrop-filter: blur(var(--dg-blur)) saturate(var(--dg-saturate));
-  backdrop-filter: blur(var(--dg-blur)) saturate(var(--dg-saturate));
 }
 /* In the pill the face keeps a column beside its two short lines (the name, the line under it):
    the line under the name sets the pill's width too, wrapping only at the pill's cap. */
@@ -682,7 +661,7 @@ html[data-theme]:not([data-surface="extension"]) .channel__title-hash {
   align-items: center;
   column-gap: 10px;
 }
-[data-theme] .dm-who__text:has(> .channel__topic) {
+[data-theme] .dm-who__text[data-has-topic] {
   align-items: start;
 }
 [data-theme] .dm-who__text > .ac-avatar {
@@ -787,8 +766,6 @@ html[data-theme]:not([data-surface="extension"]) .channel__title-hash {
   --bar-pad: 3px;
   --bar-btn: 28px;
   background: var(--db-vidro);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  backdrop-filter: blur(16px) saturate(140%);
   box-shadow: var(--dg-edge), var(--dg-shadow);
 }
 [data-theme] .ac-msg__actions .ac-btn--sm {
@@ -975,8 +952,6 @@ img.ac-logo__mark {
 [data-theme] .auth__bubble {
   border-radius: 24px;
   background: var(--db-vidro);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--dg-luz) 5.1%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--dg-luz) 7.1%, transparent),
@@ -1210,18 +1185,18 @@ img.ac-logo__mark {
 }
 /* Every row led by a face (agents, people, the right hand): a 56 pill, single-line rows on its middle, two-line rows
    aligned from the face's top (`ac-captop`). */
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar) {
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item[data-has-avatar] {
   --r-outer: 28px;
   min-height: 56px;
   padding-block: var(--pad);
   align-items: center;
 }
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar + .sidebar__item-text > :nth-child(2)) {
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__item[data-has-avatar][data-two-lines] {
   align-items: flex-start;
 }
 [data-theme]
   .sidebar:not([data-rail="true"])
-  .sidebar__item:has(> .ac-avatar + .sidebar__item-text > :nth-child(2))
+  .sidebar__item[data-has-avatar][data-two-lines]
   > :is(.sidebar__unread, .ac-count) {
   align-self: center;
 }
@@ -1322,7 +1297,7 @@ img.ac-logo__mark {
 
 /* ── The conversation's head: every corner piece centres 56 from the sheet's edges ── */
 [data-theme] .channel__header,
-[data-theme] .channel__header:has(.channel__head-text) {
+[data-theme] .channel__header[data-has-head-text] {
   padding: var(--dg-gap-panel) var(--dg-gap-panel) var(--dg-s4);
   min-height: 0;
 }
@@ -1435,7 +1410,7 @@ img.ac-logo__mark {
 }
 @media (max-width: 760px) {
   [data-theme] .channel__header:not(.mh),
-  [data-theme] .channel__header:has(.channel__head-text) {
+  [data-theme] .channel__header[data-has-head-text] {
     padding: var(--dg-s3) var(--dg-s3) var(--dg-s3);
   }
   [data-theme] .channel__line {
@@ -1646,12 +1621,12 @@ img.ac-logo__mark {
 [data-theme] .ac-eventpill__main {
   padding: var(--dg-s4) var(--dg-s4);
 }
-[data-theme] .ac-eventpill__frame:has(.ac-eventpill__actions) {
+[data-theme] .ac-eventpill__frame[data-has-actions] {
   flex-direction: column;
   align-items: flex-start;
   border-radius: 32px;
 }
-[data-theme] .ac-eventpill__frame:has(.ac-eventpill__actions) > .ac-eventpill__main {
+[data-theme] .ac-eventpill__frame[data-has-actions] > .ac-eventpill__main {
   padding-bottom: var(--dg-s3);
 }
 [data-theme] .ac-eventpill__actions {
@@ -1758,7 +1733,28 @@ img.ac-logo__mark {
     --r-outer: 36px;
   }
 }
-/* ── Reduced transparency: the glass turns into solid chips with the same rim. ── */
+/* ── Reduced transparency & CPU renderer: the glass turns into solid chips with the same rim. ── */
+html[data-renderer="cpu"]
+:is(
+  .dg-glass,
+  .ac-menu,
+  .ac-popover,
+  .ac-dialog,
+  .ac-toast,
+  .sidebar,
+  .sidebar__dock,
+  .channel__head-text,
+  .channel__acts,
+  .dm-who,
+  .ac-composer,
+  .ac-composer__plus,
+  .ac-mo__scrim,
+  .ac-sky-strip
+) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--db-palco-2);
+}
 @media (prefers-reduced-transparency: reduce) {
   [data-theme]
     :is(
@@ -1772,7 +1768,10 @@ img.ac-logo__mark {
       .channel__head-text,
       .channel__acts,
       .dm-who,
-      .ac-composer
+      .ac-composer,
+      .ac-composer__plus,
+      .ac-mo__scrim,
+      .ac-sky-strip
     ) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -1819,7 +1818,7 @@ img.ac-logo__mark {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
-[data-theme] .channel-ref:has(> .channel-ref__photo) {
+[data-theme] .channel-ref[data-has-photo] {
   padding-left: 4px;
 }
 [data-theme] .channel-ref > .channel-ref__photo {
@@ -1835,7 +1834,7 @@ img.ac-logo__mark {
   height: 22px;
 }
 /* The hero: an offline dot says nothing there and would sit on the open face's ring. */
-[data-theme] .sidebar__hero-face .ac-avatar__badge:has(> [data-presence="offline"]) {
+[data-theme] .sidebar__hero-face .ac-avatar__badge[data-presence="offline"] {
   display: none;
 }
 /* A dialog's close beside a title and its line: on the pair's optical middle (Manrope title over Inter line, measured
@@ -2147,8 +2146,6 @@ img.ac-logo__mark {
 .auth__bubble {
   border-radius: var(--db-r-4);
   background: var(--db-vidro);
-  -webkit-backdrop-filter: var(--db-desfoque);
-  backdrop-filter: var(--db-desfoque);
   border: 1px solid var(--db-vidro-borda);
   box-shadow: var(--db-vidro-brilho);
 }
@@ -2193,7 +2190,7 @@ img.ac-logo__mark {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
-.channel-ref:has(> .channel-ref__photo) {
+.channel-ref[data-has-photo] {
   padding-left: 4px;
 }
 .channel-ref > .channel-ref__photo {
@@ -2504,7 +2501,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 /* The conversation never starts under the head: 3.1's head pulled the list up under its fade (-16), which covered the
    first card of a DM; now the list starts below it. */
 [data-theme] .channel__header,
-[data-theme] .channel__header:has(.channel__head-text) {
+[data-theme] .channel__header[data-has-head-text] {
   margin-bottom: 0;
 }
 [data-theme] .channel__messages {
@@ -2796,26 +2793,26 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   overflow-wrap: anywhere;
 }
 @media (min-width: 900px) {
-  [data-theme] .ac-mo__wrap:has(.mo-you) {
+  [data-theme] .ac-mo__wrap[data-has-you] {
     max-width: 980px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
     gap: var(--dg-s6);
   }
-  [data-theme] .ac-mo__wrap:has(.mo-you) > .ac-mo__head {
+  [data-theme] .ac-mo__wrap[data-has-you] > .ac-mo__head {
     grid-column: 1 / -1;
   }
   /* "Você" and, under it, "Seus workspaces" on the left; the workspace's card on the right, both tops aligned. */
-  [data-theme] .ac-mo__wrap:has(.mo-you) > .ac-mo__group:has(.mo-you) {
+  [data-theme] .ac-mo__wrap[data-has-you] > .ac-mo__group[data-you] {
     grid-column: 1;
     grid-row: 2;
   }
-  [data-theme] .ac-mo__wrap:has(.mo-you) > .ac-mo__group:last-child {
+  [data-theme] .ac-mo__wrap[data-has-you] > .ac-mo__group:last-child {
     grid-column: 1;
     grid-row: 3;
   }
-  [data-theme] .ac-mo__wrap:has(.mo-you) > .ac-mo__group:not(:has(.mo-you)):not(:last-child) {
+  [data-theme] .ac-mo__wrap[data-has-you] > .ac-mo__group:not([data-you]):not(:last-child) {
     grid-column: 2;
     grid-row: 2 / span 2;
   }
@@ -3134,9 +3131,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
 /* …and a small "working" bubble on its top corner (the identity's green, three dots that light in turn), from the
    36 faces up: the list and the hero row say who is at work without reading a line. Only on a face drawn still (the
    SVG, a photo, the logo): the kit's live face says it by moving (docs/adr/doug-0083-bot-alive.md), one motion a face. */
-.ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(
-  > .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"]
-)::before {
+.ac-avatar--bot[data-still-working]:not(.ac-avatar--xs, .ac-avatar--sm)::before {
   content: "";
   position: absolute;
   top: -4px;
@@ -3155,9 +3150,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
     0 2px 8px color-mix(in srgb, var(--db-verde-acento) 45%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(
-    > .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"]
-  )::before {
+  .ac-avatar--bot[data-still-working]:not(.ac-avatar--xs, .ac-avatar--sm)::before {
     animation: db-bolha 1.4s ease-in-out 1;
   }
 }
@@ -3173,7 +3166,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ac-avatar--bot:has(> .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"])::before {
+  .ac-avatar--bot[data-still-working]::before {
     animation: none;
   }
 }
@@ -3226,7 +3219,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   }
 }
 /* Every bot shows its dot, the hero's offline ones too (the owner asked for the dots back). */
-[data-theme] .sidebar__hero-face .ac-avatar__badge:has(> [data-presence="offline"]) {
+[data-theme] .sidebar__hero-face .ac-avatar__badge[data-presence="offline"] {
   display: block;
 }
 /* Discreet (the owner's note): a bot's dot is small, 6 on the big faces and 5 on the list's, with a thin ring, in
@@ -3255,9 +3248,7 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
     0 0 0 1.5px var(--presence-ring, var(--db-palco-2));
 }
 /* The working bubble, quieter: 14 by 8, its dots 1.2. */
-.ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(
-  > .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"]
-)::before {
+.ac-avatar--bot[data-still-working]:not(.ac-avatar--xs, .ac-avatar--sm)::before {
   top: -2px;
   right: -3px;
   width: 14px;
@@ -3704,7 +3695,7 @@ html[data-theme]:not([data-pointer]) .sky-welcome__close:focus-visible {
   gap: var(--dg-s2);
 }
 /* The channels and the people: list rows too (36), so the list reads lighter. */
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item:not(:has(.ac-avatar)) {
+[data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item:not([data-has-avatar], [data-has-faces]) {
   min-height: 36px;
 }
 
@@ -3803,7 +3794,7 @@ html[data-client-accent] [data-theme] {
   margin-block: calc((var(--msg-line) - var(--control-h-sm)) / 2);
 }
 @media (max-width: 480px) {
-  [data-theme] .ac-msg__error-row:has(> .ac-msg__error-acts) {
+  [data-theme] .ac-msg__error-row[data-has-acts] {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--space-1);
   }

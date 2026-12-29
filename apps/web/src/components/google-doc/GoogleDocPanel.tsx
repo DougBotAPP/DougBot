@@ -960,7 +960,7 @@ function UndoCheck({ approvalId, onCancel, onDone }: { approvalId: string; onCan
       ) : preview.isError ? (
         <Alert tone="danger">{errorText(t, preview.error)}</Alert>
       ) : preview.data ? (
-        <div className="rq gdoc-undo__changes">
+        <div className="rq gdoc-undo__changes" data-no-foot="">
           <ApprovalChanges preview={preview.data} approvalId={approvalId} />
         </div>
       ) : null}

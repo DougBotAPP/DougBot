@@ -22,6 +22,7 @@ export function MenuOverlay({
   meta,
   closeLabel,
   backdrop,
+  hasYou = false,
   children,
 }: {
   open: boolean;
@@ -36,6 +37,8 @@ export function MenuOverlay({
   closeLabel: string;
   /** Behind the content (a pixel horizon), absolutely placed. */
   backdrop?: ReactNode;
+  /** True when the overlay includes the personal "Você" group. */
+  hasYou?: boolean;
   children: ReactNode;
 }) {
   const header = useRef<HTMLElement>(null);
@@ -118,7 +121,7 @@ export function MenuOverlay({
               <Icon name="close" />
             </Button>
           </RDialog.Close>
-          <div className="ac-mo__wrap">
+          <div className="ac-mo__wrap" data-has-you={hasYou ? "" : undefined}>
             <header ref={header} className="ac-mo__head">
               <span className="ac-mo__mark">{mark}</span>
               <span className="ac-mo__titles">
@@ -138,14 +141,17 @@ export function MenuOverlay({
 export function MenuOverlayGroup({
   label,
   heading,
+  you = false,
   children,
 }: {
   label?: string;
   heading?: string;
+  /** Marks the personal "Você" group in the overlay grid. */
+  you?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="ac-menu ac-mo__group" role="menu" aria-label={label ?? heading}>
+    <div className="ac-menu ac-mo__group" role="menu" aria-label={label ?? heading} data-you={you ? "" : undefined}>
       {heading && <span className="ac-menu__heading">{heading}</span>}
       {children}
     </div>

@@ -190,7 +190,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
         {/* Who it is with and the header's glyphs: the glyphs go under a name that can't keep its line beside them. */}
         <div className="ac-actline channel__line">
           <DmWho agentId={agent?.id} userId={person?.userId} label={t("profile.of", { name })} tip={agentLine}>
-            <div className="dm-who__text">
+            <div className="dm-who__text" data-has-topic={agent || person ? "" : undefined}>
               {agent ? (
                 <AgentAvatar agentId={agent.id} name={agent.name} />
               ) : (
@@ -337,7 +337,7 @@ function DmWho({
   const openPanel = useOpenAgentPanel();
   const shown = useAgentPanelShown();
   return (
-    <div className="dm-who">
+    <div className="dm-who" data-interactive={agentId || userId ? "" : undefined}>
       {children}
       {agentId ? (
         <button

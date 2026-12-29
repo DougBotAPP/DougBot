@@ -680,7 +680,7 @@ html[data-theme] .channel__acts > .dm-side-toggle {
 /* With a mouse the bar stands left of my bubble, on its first line (components.css): under this line, as far down as
    the line, its 4px and the gap before the bubble. */
 @media not ((hover: none) or (pointer: coarse)) {
-  .ac-msg--own > .ac-msg__body:has(> .ac-msg__own-head) > .ac-msg__actions {
+  .ac-msg--own > .ac-msg__body[data-own-head] > .ac-msg__actions {
     top: calc(22px + 4px + var(--msg-part-gap) + 7px + var(--msg-line) / 2 - var(--cap-mid) - 14px);
   }
 }
@@ -1973,7 +1973,7 @@ button.vd-fold {
     width: var(--right-pane-w, 440px);
   }
   /* The agent's lean page is one centred column: it takes no more than that column and its margins. */
-  [data-theme] .shell__main--chat > .channel__body > .thread-panel--docked:has(> .thread-panel__page > .agps) {
+  [data-theme] .shell__main--chat > .channel__body > .thread-panel--docked[data-lean-page] {
     width: var(--right-pane-w, 440px);
   }
 }
@@ -2267,21 +2267,21 @@ html[data-theme] .ac-composer .ac-btn {
 
 /* Decisões: the title and its tabs on one row, as the mock's title and chips; the rest under them. */
 @media (min-width: 761px) {
-  [data-theme] .page.nt:has(> .tabs-bar) {
+  [data-theme] .page.nt[data-has-tabs] {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-content: start;
     column-gap: 18px;
   }
-  [data-theme] .page.nt > :is(.tabs-bar, .tabs-bar ~ *, :has(~ .tabs-bar)) {
+  [data-theme] .page.nt[data-has-tabs] > * {
     grid-column: 1 / -1;
   }
-  [data-theme] .page.nt:has(> .tabs-bar) > .ac-pagehead {
+  [data-theme] .page.nt[data-has-tabs] > .ac-pagehead {
     grid-column: 1;
     grid-row: 1;
     margin-bottom: 0;
   }
-  [data-theme] .page.nt:has(> .tabs-bar) > .ac-pagehead .ac-pagehead__meta {
+  [data-theme] .page.nt[data-has-tabs] > .ac-pagehead .ac-pagehead__meta {
     display: none;
   }
   [data-theme] .page.nt > .tabs-bar {
@@ -2293,7 +2293,7 @@ html[data-theme] .ac-composer .ac-btn {
 }
 
 /* A group's header (docs/adr/doug-0055-redesign-vidro.md): two faces, the name, who is in it under the name. */
-[data-theme] .channel__head-text:has(> .channel__faces) {
+[data-theme] .channel__head-text[data-has-faces] {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto auto;
@@ -2322,17 +2322,17 @@ html[data-theme] .ac-composer .ac-btn {
   box-shadow: 0 0 0 2px var(--vd-base);
   border-radius: 7px;
 }
-[data-theme] .channel__head-text:has(> .channel__faces) .channel__title {
+[data-theme] .channel__head-text[data-has-faces] .channel__title {
   padding: 0;
   font-size: 15px;
   line-height: 20px;
 }
-[data-theme] .channel__head-text:has(> .channel__faces) .channel__who {
+[data-theme] .channel__head-text[data-has-faces] .channel__who {
   grid-column: 2;
   height: auto;
   contain: none;
 }
-[data-theme] .channel__head-text:has(> .channel__faces) .channel__who::before {
+[data-theme] .channel__head-text[data-has-faces] .channel__who::before {
   display: none;
 }
 [data-theme] .channel__head-text > .channel__faces ~ .channel__who > span {
@@ -2419,7 +2419,7 @@ html[data-theme] .ac-composer .ac-btn {
   /* Who is in a group, under its name, as the phone mock's ("Rosa, Sony, Doug e você"). Only where the two faces
      lay it out under the name: a group with no agent has the name alone (channel-header.css), since beside the name
      it squeezed the name to a broken word ("genera / l"). */
-  [data-theme] .channel__head-text:has(> .channel__faces) .channel__topic.channel__who {
+  [data-theme] .channel__head-text[data-has-faces] .channel__topic.channel__who {
     display: flex;
   }
   [data-theme] .channel__head-text > .channel__faces ~ .channel__who > span {
@@ -3184,7 +3184,7 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 @media (min-width: 761px) {
   /* The mock's measures: the logo 30 px at (30, 32) of the window, the search 48 px under the logo's top. The plate a
      hover draws reaches 4 px past the words without moving them. */
-  [data-theme] .sidebar__brand:has(> .vd-wspill--brand) {
+  [data-theme] .sidebar__brand[data-brand-pill] {
     padding-bottom: 5px;
   }
   .vd-wspill.vd-wspill--brand {
@@ -3686,10 +3686,10 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   padding-inline-end: 1px;
 }
 .vd-inl--ask,
-.vd-inl:not(:has(> .vd-inl__faces)) {
+.vd-inl[data-no-faces] {
   padding-inline-start: 12px;
 }
-.vd-inl > [aria-hidden="true"]:has(+ .vd-inl__see) {
+.vd-inl > .vd-inl__see-sep {
   display: none;
 }
 @keyframes vd-inl-in {
@@ -3833,7 +3833,7 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   white-space: nowrap;
 }
 /* The role and time wrap together under a long name, starting at its edge. */
-.ac-msg__bubble-head > .ac-msg__author:has(> .vd-who) {
+.ac-msg__bubble-head > .ac-msg__author[data-has-who] {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -3842,7 +3842,7 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 .ac-msg__bubble-head > .ac-msg__author > .vd-who {
   margin-left: 0;
 }
-[data-theme] .ac-msg--agent:has(.vd-who) :is(.ac-msg__stamp > .ac-msg__time, .ac-msg__head > .ac-msg__time) {
+[data-theme] .ac-msg--agent[data-has-who] :is(.ac-msg__stamp > .ac-msg__time, .ac-msg__head > .ac-msg__time) {
   display: none;
 }
 
@@ -4471,7 +4471,7 @@ html[data-theme="light"]
   }
   /* When the role wraps below the name, its ::after below gives the name its full target
      without negative margins pulling the lines over each other. */
-  [data-theme] .ac-msg__author:not(:has(> .vd-who)) > .profile-trigger--name {
+  [data-theme] .ac-msg__author:not([data-has-who]) > .profile-trigger--name {
     position: relative;
     z-index: 1;
     display: inline-flex;
@@ -4840,12 +4840,16 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   border-radius: inherit;
   /* The grain and the sheen on the blur's own layer: painted on the panel they would sit under it and be frosted away. */
   background: var(--vd-grain), var(--vd-pane-sheen), var(--vd-pane);
-  -webkit-backdrop-filter: blur(40px) saturate(180%);
-  backdrop-filter: blur(40px) saturate(180%);
   pointer-events: none;
 }
+/* Persistent full-viewport panels (.sidebar, .shell__pages) sit over a static ground: keep their translucent pane fill
+   without a 40px GPU blur readback every frame, reserving backdrop blur for floating glass surfaces. */
+.vd-glass::before {
+  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  backdrop-filter: blur(40px) saturate(180%);
+}
 /* The composer is the one glass over moving words: clearer than the panels, a brighter rim, and focus lights the border
-   itself (a ring outside it drew a second line around the box). */
+   itself (a ring outside it drew a second line around the box). Clear doug.css's blur on the host so only ::before blurs. */
 [data-theme="dark"] .ac-composer {
   --vd-pane: rgba(30, 33, 30, 0.38);
   --vd-edge: rgba(255, 255, 255, 0.14);
@@ -4859,6 +4863,8 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 }
 [data-theme] .ac-composer,
 [data-theme] .ac-composer:focus-within {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: var(--vd-composer-shadow);
 }
 [data-theme] .ac-composer::before {
@@ -5459,7 +5465,7 @@ html[data-theme]
   [data-theme]
     .sidebar:not([data-rail="true"])
     .sidebar__scroll
-    .sidebar__item:has(> .ac-avatar):not([data-right-hand]) {
+    .sidebar__item[data-has-avatar]:not([data-right-hand]) {
     min-height: 0;
     padding-block: 8px;
   }
@@ -6029,7 +6035,7 @@ html[data-theme] .ac-menu .ac-mo__item,
   border-radius: 16px;
 }
 [data-theme] .ac-eventpill__frame,
-[data-theme] .ac-eventpill__frame:has(.ac-eventpill__actions),
+[data-theme] .ac-eventpill__frame[data-has-actions],
 [data-theme] .setup-cl {
   border-radius: 16px;
 }
@@ -6435,11 +6441,11 @@ html[data-theme] .ac-menu .ac-mo__item,
   border-radius: 14px;
   transition: background-color var(--dur-fast) var(--out);
 }
-[data-theme] .channel__head-text:has(> .channel__head-hit) {
+[data-theme] .channel__head-text[data-has-hit] {
   margin: -6px -10px;
   padding: 6px 10px;
 }
-[data-theme] .channel__head-text:has(> .channel__head-hit:hover) {
+[data-theme] .channel__head-text[data-has-hit]:hover {
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
 }
@@ -6453,7 +6459,7 @@ html[data-theme] .ac-menu .ac-mo__item,
 html:not([data-pointer]) .channel__head-hit:focus-visible {
   box-shadow: var(--focus-ring);
 }
-[data-theme] .channel__head-text:has(> .channel__faces) {
+[data-theme] .channel__head-text[data-has-faces] {
   column-gap: 12px;
 }
 [data-theme] .channel__faces {
@@ -6470,7 +6476,7 @@ html:not([data-pointer]) .channel__head-hit:focus-visible {
   border-radius: 7px;
   box-shadow: 0 0 0 2.5px var(--vd-base);
 }
-[data-theme] .channel__head-text:has(> .channel__faces) .channel__title {
+[data-theme] .channel__head-text[data-has-faces] .channel__title {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -6483,7 +6489,7 @@ html:not([data-pointer]) .channel__head-hit:focus-visible {
   color: var(--vd-ink-3);
   transition: transform var(--dur-fast) var(--out);
 }
-[data-theme] .channel__head-text:has(> .channel__head-hit:hover) .channel__title-more {
+[data-theme] .channel__head-text[data-has-hit]:hover .channel__title-more {
   color: var(--vd-ink);
   transform: translateX(2px);
 }
@@ -6636,4 +6642,16 @@ html:not([data-pointer]) [data-theme] .ac-slide:focus-visible {
     color: #ffffff;
     box-shadow: none;
   }
+  [data-theme]
+    :is(.vd-tabbar, .ac-tabbar__capsule, .vd-inl, .ap-bar--float, .dm-side:not(.dm-side--float), .thread-panel--docked),
+  [data-theme] :is(.vd-glass, .ac-composer, .shell__main--chat)::before {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+html[data-renderer="cpu"]
+  :is(.vd-tabbar, .ac-tabbar__capsule, .vd-inl, .ap-bar--float, .dm-side:not(.dm-side--float), .thread-panel--docked),
+html[data-renderer="cpu"] :is(.vd-glass, .ac-composer, .shell__main--chat)::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }

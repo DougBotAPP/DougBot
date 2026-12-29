@@ -1343,6 +1343,7 @@ function ReviewBody({
             className="vr-picture"
             data-noting={open || undefined}
             data-dropping={dropping || undefined}
+            data-has-draft={frame && marker ? "" : undefined}
             role="button"
             tabIndex={0}
             aria-label={selection.cursor ? `${pictureAction}. ${cursorLabel(selection.cursor, w)}` : pictureAction}
@@ -1415,7 +1416,11 @@ function ReviewBody({
             {frame && notes.filter(nearNote).map((n) => <FrameMark key={n.id} frame={frame} spot={n} />)}
             {frame && marker && <FrameMark frame={frame} spot={marker} draft />}
             {studio && open && !draft?.marking && !marker && !dropping && (
-              <span className="vr-tap-hint vr-area-hint" aria-hidden="true">
+              <span
+                className="vr-tap-hint vr-area-hint"
+                data-over-tap={!asking && notes.length === 0 ? "" : undefined}
+                aria-hidden="true"
+              >
                 <span>{w.areaHint}</span>
                 <span>{w.areaKeys}</span>
               </span>
@@ -1575,7 +1580,7 @@ function ReviewBody({
         {!studio && extras}
       </div>
 
-      <div className="vr-side">
+      <div className="vr-side" data-asking={open && asking ? "" : undefined}>
         {hasBoard && (
           <div className="vr-current">
             <div>

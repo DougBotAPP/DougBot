@@ -1067,7 +1067,7 @@ html:not([data-pointer]) .sidebar__item:focus-visible {
 .sidebar__channel-abbr {
   display: none;
 }
-.sidebar[data-rail="true"] .sidebar__item:has(> .sidebar__channel-abbr) > .sidebar__channel-icon {
+.sidebar[data-rail="true"] .sidebar__item[data-has-abbr] > .sidebar__channel-icon {
   display: none;
 }
 .sidebar[data-rail="true"] .sidebar__channel-abbr {
@@ -1333,7 +1333,7 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
   inset: 0;
   border-radius: inherit;
 }
-.dm-who:has(> .dm-who__hit:hover) {
+.dm-who[data-interactive]:hover {
   background: var(--plate);
 }
 /* The engine line (an `.ac-iconline`) inside a line of text. */
@@ -3681,9 +3681,7 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   height: 22px;
   padding: 0 8px;
   border-radius: 7px;
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: var(--glass-solid);
   box-shadow: 0 0 0 1px var(--line);
   font-size: 11px;
   font-weight: 700;
@@ -10345,7 +10343,7 @@ html:not([data-pointer]) .onb__step:focus-visible {
   box-sizing: border-box;
 }
 /* As a dialog's footer note: beside the buttons while it fits on one line, on a line of its own above them when not. */
-.newag__foot:has(> .newag__hint) {
+.newag__foot[data-has-hint] {
   flex-wrap: wrap;
 }
 .newag__hint {
@@ -12807,7 +12805,7 @@ html:not([data-pointer]) .agp-subnav__item:focus-visible {
   }
 }
 /* As a dialog's footer note: beside the buttons while it fits on one line, on a line of its own above them when not. */
-.agp-savebar:has(> .agp-savebar__hint) {
+.agp-savebar[data-has-hint] {
   flex-wrap: wrap;
 }
 /* An `.ac-iconline`: a problem that wraps keeps its icon on its first line. */
@@ -14158,7 +14156,7 @@ html:not([data-pointer]) .sidebar__more:focus-visible {
 .sidebar__more > .ac-count {
   margin-left: auto;
 }
-.sidebar__more:has(> .ac-count) > .sidebar__more-chevron {
+.sidebar__more[data-has-count] > .sidebar__more-chevron {
   margin-left: 4px;
 }
 .sidebar__more-chevron {
@@ -16585,4 +16583,22 @@ html:not([data-pointer]) .composer-page--annotate:focus-visible {
 .xr-agent__face img {
   display: block;
   border-radius: var(--radius-agent);
+}
+
+/* CPU renderer & reduced transparency: skip decorative backdrop blurs on floating bars and sticky chrome. */
+html[data-renderer="cpu"]
+:is(.drive-selbar, .ac-chip.sky-chip, .newag__foot, .newag .onb__rail, .agp-tabs__bar, .agp-savebar) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .drive-selbar,
+  .ac-chip.sky-chip,
+  .newag__foot,
+  .newag .onb__rail,
+  .agp-tabs__bar,
+  .agp-savebar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }

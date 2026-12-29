@@ -1880,7 +1880,7 @@ function NewAgentFlow({
               {views[step]()}
             </div>
           </Locked>
-          <div className="newag__foot">
+          <div className="newag__foot" data-has-hint="">
             <span className="newag__hint" data-bad={footErrors.length > 0 || undefined}>
               {importing ? null : footErrors.length > 0 ? (
                 <>
