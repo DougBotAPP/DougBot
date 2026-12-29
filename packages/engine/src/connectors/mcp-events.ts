@@ -415,6 +415,8 @@ export interface McpEventTick {
   polled: number;
   /** Routine runs queued or joined since the last tick (from streams and polls). */
   events: number;
+  /** True when no live subscriptions, open streams, or pending reconnect requests exist. */
+  idle: boolean;
 }
 
 export interface McpEventManager {
@@ -727,8 +729,12 @@ export function createMcpEventManager(deps: McpEventDeps): McpEventManager {
     async tick(now = new Date()) {
       const rows = await liveSubscriptions();
       const streams = new Map<string, { connection: ConnectorConnection; subs: SubscriptionRow[] }>();
+      let hasPollSubs = false;
       for (const { sub, connection } of rows) {
-        if (sub.pollTool) continue;
+        if (sub.pollTool) {
+          hasPollSubs = true;
+          continue;
+        }
         const entry = streams.get(connection.id) ?? { connection, subs: [] };
         entry.subs.push(sub);
         streams.set(connection.id, entry);
@@ -742,6 +748,7 @@ export function createMcpEventManager(deps: McpEventDeps): McpEventManager {
           await h?.listener?.close().catch(() => {});
         }
       }
+      const hadReconnect = reconnectAsked.size > 0;
       for (const id of reconnectAsked) {
         // A poll subscription's "Reconectar" runs its poll now.
         await deps.db
@@ -751,19 +758,27 @@ export function createMcpEventManager(deps: McpEventDeps): McpEventManager {
         if (!streams.has(id)) reconnectAsked.delete(id);
       }
       let polled = 0;
-      const due = await duePolls(now);
-      if (due.length > 0) {
-        const byId = new Map(rows.map((r) => [r.sub.id, r]));
-        for (const sub of due) {
-          const row = byId.get(sub.id);
-          if (!row) continue;
-          await poll(sub, row.routine, row.connection, now);
-          polled++;
+      if (hasPollSubs) {
+        const due = await duePolls(now);
+        if (due.length > 0) {
+          const byId = new Map(rows.map((r) => [r.sub.id, r]));
+          for (const sub of due) {
+            const row = byId.get(sub.id);
+            if (!row) continue;
+            await poll(sub, row.routine, row.connection, now);
+            polled++;
+          }
         }
       }
       const delivered = events;
       events = 0;
-      return { listening: [...held.values()].filter((h) => h.listener).length, polled, events: delivered };
+      const idle = rows.length === 0 && held.size === 0 && !hadReconnect && reconnectAsked.size === 0;
+      return {
+        listening: [...held.values()].filter((h) => h.listener).length,
+        polled,
+        events: delivered,
+        idle,
+      };
     },
     listening: () => [...held.entries()].filter(([, h]) => h.listener).map(([id]) => id),
     async settled() {

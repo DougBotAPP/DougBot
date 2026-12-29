@@ -831,6 +831,7 @@ export function createOutboxPump(
     memoryBytes?: number;
     /** What counts against `memoryBytes` now (a container's whole use); null or absent: this process's own memory. */
     memoryHeld?: () => number | null;
+    onSlotTake?: () => void;
     onSlotFree?: () => void;
     /**
      * While true, no long job is claimed (`LONG_JOB_KINDS`): a server about to restart leaves agents' work to the
@@ -882,6 +883,7 @@ export function createOutboxPump(
       } finally {
         claiming = false;
       }
+      if (jobs.length > 0) options.onSlotTake?.();
       for (const job of jobs) {
         if (job.long) longRunning++;
         if (job.background) backgroundRunning++;
@@ -911,7 +913,20 @@ export function createOutboxPump(
       lateBeats = 0,
       rssBytes = options.memoryHeld?.() ?? process.memoryUsage().rss,
     } = {}) {
-      const [due, dbMs] = [await oldestDueMs(db, now, laneJobs(options.skipKinds)), await poolMs(db)];
+      const atBase = slots.quick === base.quick && slots.long === base.long;
+      const idleAtBase = running.size === 0 && atBase && peak.quick === 0 && peak.long === 0;
+      const hadRecordedWait = LANES.some((lane) => percentile(waits[lane], 0.9) > LANE_FULL_MS);
+      let due: Record<Lane, number>;
+      let dbMs = 0;
+      if (idleAtBase && !hadRecordedWait) {
+        // Idle and already at base slots: skip the `select 1` probe unless queued jobs actually need a lane resize.
+        due = await oldestDueMs(db, now, laneJobs(options.skipKinds));
+        if (due.quick > LANE_FULL_MS || due.long > LANE_FULL_MS || due.background > LANE_FULL_MS) {
+          dbMs = await poolMs(db);
+        }
+      } else {
+        [due, dbMs] = await Promise.all([oldestDueMs(db, now, laneJobs(options.skipKinds)), poolMs(db)]);
+      }
       const waited = (lane: Lane) => Math.max(percentile(waits[lane], 0.9), due[lane]);
       const w = { quick: waited("quick"), long: waited("long"), background: waited("background") };
       // Background work waiting for its share waits for the long lane to grow too.
@@ -942,26 +957,45 @@ export function createOutboxPump(
   };
 }
 
+/** Maximum finished outbox rows cleared per UPDATE statement to avoid long locks and WAL spikes. */
+export const OUTBOX_CLEAR_BATCH = 2_000;
+
 /**
  * Finished jobs (`done`, `failed`) keep their content `days` days (ADR 0005), then lose their payload and error.
  * The row stays, so its `dedupe_key` still refuses a second enqueue. Only pending and running jobs' payloads are
- * ever read. Returns how many rows it cleared.
+ * ever read. Cleared in bounded batches (`OUTBOX_CLEAR_BATCH`) so backlog cleanup never holds giant row locks.
+ * Returns how many rows it cleared.
  */
-export async function clearOldOutboxPayloads(db: Executor, days = 30): Promise<number> {
-  const before = new Date(Date.now() - days * 86_400_000);
+export async function clearOldOutboxPayloads(
+  db: Executor,
+  days = 30,
+  options: { batchSize?: number; stop?: () => boolean; now?: Date } = {},
+): Promise<number> {
+  const batchSize = Math.max(1, Math.floor(options.batchSize ?? OUTBOX_CLEAR_BATCH));
+  const now = options.now ?? new Date();
+  const before = new Date(now.getTime() - days * 86_400_000);
+  const cutoff = sql`${before.toISOString()}::timestamptz`;
+  let total = 0;
   // ponytail: one daily scan with no index, add a partial index if the outbox passes a few million rows.
-  const cleared = await db
-    .update(outbox)
-    .set({ payload: {}, lastError: null })
-    .where(
-      and(
-        inArray(outbox.status, ["done", "failed"]),
-        sql`coalesce(${outbox.completedAt}, ${outbox.createdAt}) < ${before.toISOString()}::timestamptz`,
-        sql`(${outbox.payload} <> '{}'::jsonb or ${outbox.lastError} is not null)`,
-      ),
-    )
-    .returning({ id: outbox.id });
-  return cleared.length;
+  while (!options.stop?.()) {
+    const cleared = await db
+      .update(outbox)
+      .set({ payload: {}, lastError: null })
+      .where(
+        sql`${outbox.id} in (
+          select ${outbox.id} from ${outbox}
+          where ${outbox.status} in ('done', 'failed')
+            and coalesce(${outbox.completedAt}, ${outbox.createdAt}) < ${cutoff}
+            and (${outbox.payload} <> '{}'::jsonb or ${outbox.lastError} is not null)
+          limit ${batchSize}
+          for update skip locked
+        )`,
+      )
+      .returning({ id: outbox.id });
+    total += cleared.length;
+    if (cleared.length < batchSize) break;
+  }
+  return total;
 }
 
 /** Runs batches until nothing is due. For tests and CLI tools; workers call `processOutbox` on an interval. */

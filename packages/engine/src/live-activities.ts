@@ -660,6 +660,34 @@ export function liveUrgent(before: Record<string, unknown> | null, next: LiveSta
   return before.phase !== "wait" || before.agentId !== next.agentId || before.questionId !== next.questionId;
 }
 
+/** Fast partial-index probe: whether any Live Activity is open right now (`live_activities_open_idx`). */
+export async function hasOpenLiveActivities(db: Database): Promise<boolean> {
+  const rows = await db
+    .select({ id: liveActivities.id })
+    .from(liveActivities)
+    .where(isNull(liveActivities.endedAt))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/**
+ * One pass over the open activities, also reporting whether any open activity was present so callers can back off
+ * idle polling without running an extra query. Skips opening a transaction and advisory lock when none are open.
+ */
+export async function syncLiveActivitiesDetailed(deps: LiveSyncDeps): Promise<{ active: boolean; sent: number }> {
+  const { sender } = deps;
+  if (!sender) return { active: false, sent: 0 };
+  if (!(await hasOpenLiveActivities(deps.db))) return { active: false, sent: 0 };
+  // One replica at a time: another one's pass would send the same change twice.
+  return deps.db.transaction(async (db) => {
+    const lock = rowsOf<{ ok: boolean }>(
+      await db.execute(sql`select pg_try_advisory_xact_lock(hashtextextended('live_activities.sync', 0)) as ok`),
+    );
+    if (lock[0]?.ok === false) return { active: true, sent: 0 };
+    return syncPass(db, sender, deps.now?.() ?? new Date());
+  });
+}
+
 /**
  * One pass over the open activities: each person's work read once, an update sent where what it shows changed (at
  * most one per activity a tick), and its end once nothing is open. An activity Apple says is gone, or one past
@@ -667,25 +695,21 @@ export function liveUrgent(before: Record<string, unknown> | null, next: LiveSta
  * pushes went.
  */
 export async function syncLiveActivities(deps: LiveSyncDeps): Promise<number> {
-  const { sender } = deps;
-  if (!sender) return 0;
-  // One replica at a time: another one's pass would send the same change twice.
-  return deps.db.transaction(async (db) => {
-    const lock = rowsOf<{ ok: boolean }>(
-      await db.execute(sql`select pg_try_advisory_xact_lock(hashtextextended('live_activities.sync', 0)) as ok`),
-    );
-    if (lock[0]?.ok === false) return 0;
-    return syncPass(db, sender, deps.now?.() ?? new Date());
-  });
+  return (await syncLiveActivitiesDetailed(deps)).sent;
 }
 
-async function syncPass(db: Executor, sender: LiveActivitySender, now: Date): Promise<number> {
+async function syncPass(
+  db: Executor,
+  sender: LiveActivitySender,
+  now: Date,
+): Promise<{ active: boolean; sent: number }> {
   const rows = await db
     .select()
     .from(liveActivities)
     .where(isNull(liveActivities.endedAt))
     .orderBy(asc(liveActivities.createdAt))
     .limit(SYNC_BATCH);
+  if (rows.length === 0) return { active: false, sent: 0 };
   const out: { id: string; message: LiveActivityMessage; state: Record<string, unknown>; end: boolean }[] = [];
   const gone: string[] = [];
   for (const a of rows) {
@@ -720,7 +744,7 @@ async function syncPass(db: Executor, sender: LiveActivitySender, now: Date): Pr
     out.push({ id: a.id, message, state: { ...summary.state }, end });
   }
   if (gone.length > 0) await db.update(liveActivities).set({ endedAt: now }).where(inArray(liveActivities.id, gone));
-  if (out.length === 0) return 0;
+  if (out.length === 0) return { active: true, sent: 0 };
   const results = await sender.send(out.map((o) => o.message));
   let sent = 0;
   for (const [i, o] of out.entries()) {
@@ -736,7 +760,7 @@ async function syncPass(db: Executor, sender: LiveActivitySender, now: Date): Pr
       await db.update(liveActivities).set({ endedAt: now }).where(eq(liveActivities.id, o.id));
     }
   }
-  return sent;
+  return { active: true, sent };
 }
 
 /** Ended activities a day old are forgotten. */

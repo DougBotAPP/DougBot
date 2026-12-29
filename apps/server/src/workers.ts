@@ -80,6 +80,7 @@ import {
   provisionServerSandboxes,
   pruneDeletionCodes,
   pruneEmailChanges,
+  pruneEphemeralTables,
   pruneFinishedJobs,
   pruneJoinRequests,
   pruneMessageClientIds,
@@ -134,7 +135,7 @@ import {
   sweepWidgetDrafts,
   syncAllTwins,
   syncHouseAgentSkills,
-  syncLiveActivities,
+  syncLiveActivitiesDetailed,
   trashExpiredDrafts,
   tuneThresholds,
   unloadIdleSessions,
@@ -309,6 +310,43 @@ const AGENT_MAIL_RECONCILE_MS = 6 * 3600_000;
  * isn't a chat's. With none, a server asked the internet every 5 seconds for mail that comes a few times a day.
  */
 export const RELAY_IDLE_MS = { phone: 4_000, mail: 30_000 };
+
+/** Slower polling ceilings when high-frequency Postgres pollers find nothing to do (reset immediately on wake/work). */
+export const POLLER_IDLE_MS = {
+  outbox: 5_000,
+  liveActivities: 60_000,
+  mcpEvents: 60_000,
+};
+
+const HOURLY_SWEEP_MS = 3_600_000;
+const HOURLY_BOOT_DEFER_MS = 30_000;
+const PHASE_SPAN_MAX_MS = 60_000;
+const STAGGER_MIN_MS = 250;
+/** Golden-ratio conjugate: distributes any count of enabled workers evenly across a phase window without clustering. */
+const GOLDEN_RATIO = 0.6180339887498949;
+/** Long-interval workers that must still run once immediately at boot. */
+const IMMEDIATE_AT_BOOT = new Set(["recovery", "partitions", "planModels"]);
+
+/**
+ * Deterministic startup and recurring phase schedule for a background worker:
+ * - Immediate workers (`ms < 60 s`, plus `recovery`, `partitions`, `planModels`) run once at boot and start their
+ *   recurring `setInterval` at `phaseMs` in `[0, min(ms, 60 s))` so recurring ticks never collide at minute boundaries.
+ * - Sweeps (`60 s <= ms < 1 h`) start both their first run and recurring `setInterval` at `phaseMs` in `[250 ms, 60 s)`.
+ * - Hourly/daily maintenance sweeps (`ms >= 1 h`, except `partitions` and `planModels`) defer to `30 s + phaseMs` so
+ *   cold boot avoids a burst of heavy purge and backfill scans.
+ */
+export function workerSchedule(name: string, ms: number, index: number) {
+  const immediate = ms < PHASE_SPAN_MAX_MS || IMMEDIATE_AT_BOOT.has(name);
+  const span = Math.min(ms, PHASE_SPAN_MAX_MS);
+  const frac = ((index + 1) * GOLDEN_RATIO) % 1;
+  if (immediate) {
+    const phaseMs = span <= 1_000 ? 0 : Math.max(1, Math.floor(frac * span));
+    return { immediate: true, initialDelayMs: 0, phaseMs };
+  }
+  const phaseMs = STAGGER_MIN_MS + Math.floor(frac * (span - STAGGER_MIN_MS));
+  const initialDelayMs = ms >= HOURLY_SWEEP_MS ? HOURLY_BOOT_DEFER_MS + phaseMs : phaseMs;
+  return { immediate: false, initialDelayMs, phaseMs };
+}
 
 /**
  * When a look that keeps finding nothing is due: after twice the pause each time, up to `idleMs`, and after `ms` again
@@ -485,8 +523,8 @@ export const WORKER_INTERVALS_MS = {
 export function startWorkers(deps: WorkerDeps) {
   const { db, log } = deps;
   const workerId = deps.workerId ?? `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
-  const timers: Timer[] = [];
-  const startupTimeouts: Timer[] = [];
+  const timers = new Set<Timer>();
+  const startupTimeouts = new Set<Timer>();
   const ticks = new Map<string, () => Promise<void>>();
   let stopped = false;
   let staggerIndex = 0;
@@ -496,7 +534,7 @@ export function startWorkers(deps: WorkerDeps) {
   /**
    * Runs `job` every `ms`, never overlapping with itself, logging failures and slow ticks. A job that answers `"idle"`
    * (nothing under way) is looked at half as often each time, down to every `idleMs`, and every `ms` again from the
-   * first look that finds something. `ticks` runs one at once, whatever the pause.
+   * first look that finds something. `ticks` resets any idle pause and runs one at once.
    */
   const every = (name: string, ms: number, job: () => Promise<unknown>, idleMs = ms) => {
     let running = false;
@@ -526,23 +564,72 @@ export function startWorkers(deps: WorkerDeps) {
         }
       }
     };
-    ticks.set(name, tick);
-    timers.push(
-      setInterval(() => {
+    ticks.set(name, () => {
+      pace.looked(false, performance.now());
+      return tick();
+    });
+    const startInterval = () => {
+      if (stopped) return;
+      const interval = setInterval(() => {
         if (pace.due(performance.now())) void tick();
-      }, ms),
-    );
-    // Stagger initial firing of low-urgency background sweeps (>= 60s) so boot doesn't fire 30+ DB scans at once.
-    const immediate = ms < 60_000 || name === "recovery" || name === "partitions";
-    if (immediate) {
+      }, ms);
+      timers.add(interval);
+    };
+    const schedule = workerSchedule(name, ms, staggerIndex++);
+    if (schedule.immediate) {
+      if (schedule.phaseMs === 0) {
+        startInterval();
+      } else {
+        const t = setTimeout(() => {
+          startupTimeouts.delete(t);
+          startInterval();
+        }, schedule.phaseMs);
+        t.unref?.();
+        startupTimeouts.add(t);
+      }
       void tick();
     } else {
-      const delayMs = 250 + ((staggerIndex++ * 173) % 4_500);
       const t = setTimeout(() => {
-        if (!stopped) void tick();
-      }, delayMs);
+        startupTimeouts.delete(t);
+        if (stopped) return;
+        startInterval();
+        void tick();
+      }, schedule.initialDelayMs);
       t.unref?.();
-      startupTimeouts.push(t);
+      startupTimeouts.add(t);
+    }
+  };
+
+  // Beats that fired late since the last look at the slots, each beat a long block swallowed included: a busy
+  // processor keeps them from growing. Only armed while dynamic slot limits are enabled and jobs are in flight,
+  // avoiding 10 Hz wakes on idle servers and desktop installs.
+  let lateBeats = 0;
+  let beat = performance.now();
+  let loopBeatTimer: Timer | null = null;
+  let outboxInFlight = () => 0;
+  const syncLoopBeat = (active = outboxInFlight() > 0) => {
+    if (!deps.outbox?.limits || stopped) {
+      if (loopBeatTimer) {
+        clearInterval(loopBeatTimer);
+        timers.delete(loopBeatTimer);
+        loopBeatTimer = null;
+      }
+      return;
+    }
+    if (active) {
+      if (!loopBeatTimer) {
+        beat = performance.now();
+        loopBeatTimer = setInterval(() => {
+          const now = performance.now();
+          lateBeats += Math.floor(Math.max(0, now - beat - WORKER_INTERVALS_MS.loopBeat) / LOOP_LATE_MS);
+          beat = now;
+        }, WORKER_INTERVALS_MS.loopBeat);
+        timers.add(loopBeatTimer);
+      }
+    } else if (loopBeatTimer) {
+      clearInterval(loopBeatTimer);
+      timers.delete(loopBeatTimer);
+      loopBeatTimer = null;
     }
   };
 
@@ -552,24 +639,31 @@ export function startWorkers(deps: WorkerDeps) {
     ...deps.outbox,
     ...(deps.holdLong ? { holdLong: deps.holdLong } : {}),
     workerId,
-    onSlotFree: () => void ticks.get("outbox")?.(),
+    onSlotTake: () => syncLoopBeat(true),
+    onSlotFree: () => {
+      syncLoopBeat();
+      void ticks.get("outbox")?.();
+    },
     onError: (job, error, outcome) => logJobFailure(log, job, error, outcome),
     // How long each job waited to be claimed (ADR 0053 §10): a person's run should never queue behind routines.
     onTiming: (name, ms, attrs) => log.debug(name, { ms, ...attrs }),
   });
-  every("outbox", WORKER_INTERVALS_MS.outbox, async () => {
-    while (!stopped && (await outboxPump.pump()) > 0) {}
-  });
-  // Beats that fired late since the last look at the slots, each beat a long block swallowed included: a busy
-  // processor keeps them from growing. A count, so one pause (a full collection) doesn't hold them for a step.
-  let lateBeats = 0;
-  let beat = performance.now();
-  timers.push(
-    setInterval(() => {
-      const now = performance.now();
-      lateBeats += Math.floor(Math.max(0, now - beat - WORKER_INTERVALS_MS.loopBeat) / LOOP_LATE_MS);
-      beat = now;
-    }, WORKER_INTERVALS_MS.loopBeat),
+  outboxInFlight = () => outboxPump.inFlight();
+  every(
+    "outbox",
+    WORKER_INTERVALS_MS.outbox,
+    async () => {
+      let claimed = 0;
+      while (!stopped) {
+        const n = await outboxPump.pump();
+        if (n === 0) break;
+        claimed += n;
+        syncLoopBeat();
+      }
+      syncLoopBeat();
+      return claimed === 0 && outboxPump.inFlight() === 0 ? "idle" : undefined;
+    },
+    POLLER_IDLE_MS.outbox,
   );
   every("outboxTune", WORKER_INTERVALS_MS.outboxTune, async () => {
     const t = await outboxPump.tune({ lateBeats });
@@ -635,7 +729,7 @@ export function startWorkers(deps: WorkerDeps) {
     if (pruned > 0) log.info("pruned message client ids", { pruned });
     const events = await pruneOperatorEvents(db);
     if (events > 0) log.info("pruned operator events", { pruned: events });
-    const cleared = await clearOldOutboxPayloads(db);
+    const cleared = await clearOldOutboxPayloads(db, undefined, { stop: () => stopped });
     if (cleared > 0) log.info("cleared old job contents", { cleared });
     const calls = await pruneRoutineHookCalls(db);
     if (calls > 0) log.info("pruned webhook calls", { pruned: calls });
@@ -645,13 +739,18 @@ export function startWorkers(deps: WorkerDeps) {
   });
 
   const retention = deps.retention;
-  if (retention && retention.outboxDays + retention.runStepsDays > 0)
-    every("retention", WORKER_INTERVALS_MS.retention, async () => {
-      const stop = () => stopped;
+  every("retention", WORKER_INTERVALS_MS.retention, async () => {
+    const stop = () => stopped;
+    const ephemeral = await pruneEphemeralTables(db, { stop });
+    if (ephemeral.sessions + ephemeral.verifications + ephemeral.joinCodeEvents > 0) {
+      log.info("ephemeral auth rows deleted", ephemeral);
+    }
+    if (retention && retention.outboxDays + retention.runStepsDays > 0) {
       const jobs = await pruneFinishedJobs(db, { days: retention.outboxDays, stop });
       const steps = await pruneRunSteps(db, { days: retention.runStepsDays, stop });
       if (jobs + steps > 0) log.info("old finished work deleted", { jobs, runSteps: steps });
-    });
+    }
+  });
 
   // No autovacuum runs in the built-in database (PGlite): its vacuum and analyze run here, as Postgres's autovacuum
   // decides them (docs/adr/doug-0144-built-in-database-analyzes-its-tables.md,
@@ -966,9 +1065,12 @@ export function startWorkers(deps: WorkerDeps) {
 
   const liveSender = deps.liveActivities;
   if (liveSender) {
-    every("liveActivities", WORKER_INTERVALS_MS.liveActivities, async () => {
-      await syncLiveActivities({ db, sender: liveSender });
-    });
+    every(
+      "liveActivities",
+      WORKER_INTERVALS_MS.liveActivities,
+      async () => ((await syncLiveActivitiesDetailed({ db, sender: liveSender })).active ? undefined : "idle"),
+      POLLER_IDLE_MS.liveActivities,
+    );
     every("liveActivityPurge", WORKER_INTERVALS_MS.liveActivityPurge, () => purgeLiveActivities(db));
   }
   const connectors = deps.connectors;
@@ -1002,7 +1104,14 @@ export function startWorkers(deps: WorkerDeps) {
         onEvent: () => void ticks.get("outbox")?.(),
       })
     : null;
-  if (mcpEvents) every("mcpEvents", WORKER_INTERVALS_MS.mcpEvents, async () => void (await mcpEvents.tick()));
+  if (mcpEvents) {
+    every(
+      "mcpEvents",
+      WORKER_INTERVALS_MS.mcpEvents,
+      async () => ((await mcpEvents.tick()).idle ? "idle" : undefined),
+      POLLER_IDLE_MS.mcpEvents,
+    );
+  }
 
   every("wikiPurge", WORKER_INTERVALS_MS.wikiPurge, async () => {
     const purged = await purgeDeletedWikiPages(db);
@@ -1198,10 +1307,13 @@ export function startWorkers(deps: WorkerDeps) {
     },
     stop() {
       stopped = true;
+      syncLoopBeat();
       offWake();
       offCancel();
       for (const timer of timers) clearInterval(timer);
+      timers.clear();
       for (const t of startupTimeouts) clearTimeout(t);
+      startupTimeouts.clear();
       void mcpEvents?.stop().catch(() => {});
     },
     /** Long jobs (agents' runs, routines…) running here now. */
