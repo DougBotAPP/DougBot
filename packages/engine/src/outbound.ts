@@ -19,11 +19,19 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface RunReads {
   seq: number;
+  /** Whether earlier persisted steps for this run have been loaded into memory (false on cold cache / resume). */
+  hydrated: boolean;
+  /** Coalesces concurrent cold-cache hydrations for parallel tool calls within the same run. */
+  hydrating: Promise<void> | null;
   seen: Set<string>;
   privateText: string[];
-  /** What the agent itself wrote to its browser: where it can make a page or a tool's answer show any address. */
+  /** What the agent itself wrote to its browser (pre-folded): where it can make a page or a tool's answer show any address. */
   written: string[];
   names: Map<string, string>;
+  /** Tool call ids whose browser input was already recorded in `written` (prevents DB replay duplication). */
+  recordedCalls: Set<string>;
+  /** Tool call ids whose full result was already recorded in `privateText`/`seen` (prevents DB replay duplication). */
+  recordedResults: Set<string>;
 }
 
 /** Per run, what its steps added so far: each check reads only the steps since the last one. */
@@ -41,7 +49,7 @@ export async function checkOutboundUrl(
   const review = outboundUrlReview(url);
   if (!review) return null;
   const reads = await runReads(ctx);
-  const problem = review(reads.privateText);
+  const problem = review(reads.privateText, true);
   if (!problem) return null;
   const normalized = normalizeUrl(url);
   if (!normalized) return problem;
@@ -60,7 +68,17 @@ export async function outboundRefusal(
   return problem ? { content: problem.message, isError: true, data: { code: problem.code, url } } : null;
 }
 
-const emptyReads = (): RunReads => ({ seq: -1, seen: new Set(), privateText: [], written: [], names: new Map() });
+const emptyReads = (): RunReads => ({
+  seq: -1,
+  hydrated: false,
+  hydrating: null,
+  seen: new Set(),
+  privateText: [],
+  written: [],
+  names: new Map(),
+  recordedCalls: new Set(),
+  recordedResults: new Set(),
+});
 
 function cachedReads(runId: string): RunReads {
   let reads = cache.get(runId);
@@ -106,8 +124,12 @@ function addResult(reads: RunReads, tool: string, content: string, data?: unknow
   if (page) reads.seen.add(page);
   const site = page && new URL(page).host;
   for (const u of urlsIn(content)) {
-    const own = site !== null && new URL(u).host === site && !urlCopiesPrivateText(u, reads.written);
-    if (web || own || reads.seen.has(u) || !urlCopiesPrivateText(u, reads.privateText)) reads.seen.add(u);
+    if (web || reads.seen.has(u)) {
+      reads.seen.add(u);
+      continue;
+    }
+    const own = site !== null && new URL(u).host === site && !urlCopiesPrivateText(u, reads.written, true);
+    if (own || !urlCopiesPrivateText(u, reads.privateText, true)) reads.seen.add(u);
   }
   // The public web's results are no private text.
   if (!web) reads.privateText.push(foldText(content));
@@ -124,7 +146,10 @@ const stringsIn = (value: unknown): string[] =>
 function addWritten(reads: RunReads, tool: string, input: unknown) {
   if (!tool.startsWith("browser_")) return;
   for (const text of stringsIn(input)) {
-    reads.written.push(text, ...urlsIn(text).map((u) => [...new URL(u).searchParams.values()].join(" ")));
+    reads.written.push(
+      foldText(text),
+      ...urlsIn(text).map((u) => foldText([...new URL(u).searchParams.values()].join(" "))),
+    );
   }
 }
 
@@ -132,9 +157,27 @@ function addWritten(reads: RunReads, tool: string, input: unknown) {
  * A tool's whole output, as the model got it: run steps keep only its first 4000 characters, and the check must
  * see all of it. Called by the gateway for each result of a stored run, with the call's input.
  */
-export function recordRead(runId: string, tool: string, content: string, data?: unknown, input?: unknown) {
+export function recordRead(
+  runId: string,
+  tool: string,
+  content: string,
+  data?: unknown,
+  input?: unknown,
+  toolUseId?: string,
+) {
   if (!UUID.test(runId)) return;
   const reads = cachedReads(runId);
+  if (toolUseId) {
+    if (!reads.recordedCalls.has(toolUseId)) {
+      reads.recordedCalls.add(toolUseId);
+      addWritten(reads, tool, input);
+    }
+    if (!reads.recordedResults.has(toolUseId)) {
+      reads.recordedResults.add(toolUseId);
+      addResult(reads, tool, content, data);
+    }
+    return;
+  }
   addWritten(reads, tool, input);
   addResult(reads, tool, content, data);
 }
@@ -144,10 +187,22 @@ export async function recordToolRead(
   tool: string,
   output: ToolOutput,
   input: unknown,
+  toolUseId?: string,
 ) {
   // On resume an echoed link must be compared with earlier private reads and browser input before it becomes seen.
-  if (!readsPublicWeb(tool) && /https?:\/\//i.test(output.content)) await runReads(ctx);
-  recordRead(ctx.runId, tool, output.content, output.data, input);
+  // Hydrate from DB only on a cold cache: once hydrated in this process, every subsequent call's reads are already in memory.
+  if (!readsPublicWeb(tool) && /https?:\/\//i.test(output.content) && UUID.test(ctx.runId)) {
+    const reads = cachedReads(ctx.runId);
+    if (!reads.hydrated) {
+      reads.hydrating ??= runReads(ctx)
+        .then(() => undefined)
+        .finally(() => {
+          reads.hydrating = null;
+        });
+      await reads.hydrating;
+    }
+  }
+  recordRead(ctx.runId, tool, output.content, output.data, input, toolUseId);
 }
 
 async function runReads(ctx: Pick<ToolContext, "db" | "orgId" | "runId">): Promise<RunReads> {
@@ -172,11 +227,16 @@ async function runReads(ctx: Pick<ToolContext, "db" | "orgId" | "runId">): Promi
     const name = typeof data.name === "string" ? data.name : "";
     if (kind === "tool_call") {
       if (id) reads.names.set(id, name);
+      if (id && reads.recordedCalls.has(id)) continue;
+      if (id) reads.recordedCalls.add(id);
       addWritten(reads, name, data.input);
       continue;
     }
+    if (id && reads.recordedResults.has(id)) continue;
+    if (id) reads.recordedResults.add(id);
     addResult(reads, reads.names.get(id) ?? name, String(data.content ?? ""), data.data);
   }
+  reads.hydrated = true;
   return reads;
 }
 

@@ -361,7 +361,13 @@ import {
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
-import { agentInstructions, copiesHouseMaterial, houseAwayMark, withheldFor } from "./doug-team/protected";
+import {
+  agentInstructions,
+  copiesHouseMaterial,
+  createHouseMaterialScanner,
+  houseAwayMark,
+  withheldFor,
+} from "./doug-team/protected";
 import {
   BudgetExceededError,
   codedErrorMessage,
@@ -478,6 +484,7 @@ import {
   saysNothingNew,
 } from "./notification-producers";
 import { openRequestNudge, openRequestsOf, WITHDRAW_REQUEST_TOOL } from "./open-requests";
+import { recordRead } from "./outbound";
 import { enqueue, PermanentJobError } from "./outbox";
 import { type OutsideMemo, personWords, runReadOutside } from "./outside";
 import { hiddenInPageRef } from "./page-ref";
@@ -755,7 +762,7 @@ import {
 } from "./turn-failure";
 import { closeDoneTurnThread, closeEmptyTurnThread, openTurnThread } from "./turn-thread";
 import { liftersIn, untoldLifters } from "./unblock";
-import { claimsAnything, holdRefusedCheck, holdUnmadeClaims, possibleCheckRetry } from "./unmade-claims";
+import { createClaimsScanner, holdRefusedCheck, holdUnmadeClaims, possibleCheckRetry } from "./unmade-claims";
 import { neutralizeUntrusted } from "./untrusted";
 import { checkUsageCap, usageCapRunError } from "./usage-caps";
 import {
@@ -4640,6 +4647,14 @@ async function executeRunInner(
           ...resultSize(result.content),
           data: { secretRequestId: call.secretRequestId },
         });
+        recordRead(
+          run.id,
+          call.name,
+          result.content,
+          { secretRequestId: call.secretRequestId },
+          undefined,
+          call.toolUseId,
+        );
       } else if (!result && call.questionId) {
         const [question] = await db.select().from(agentQuestions).where(eq(agentQuestions.id, call.questionId));
         if (question?.status === "answered" || question?.status === "dismissed") {
@@ -4658,6 +4673,7 @@ async function executeRunInner(
           ...resultSize(result.content),
           data: { questionId: call.questionId },
         });
+        recordRead(run.id, call.name, result.content, { questionId: call.questionId }, undefined, call.toolUseId);
       } else if (!result && call.approvalId) {
         const [approval] = await db.select().from(approvals).where(eq(approvals.id, call.approvalId));
         const decider = approval?.decidedByUserId
@@ -12385,6 +12401,8 @@ function createTurnText(
   let sends = 0;
   let draftTimer: ReturnType<typeof setTimeout> | null = null;
   let lastDraftAt = 0;
+  const houseScanner = createHouseMaterialScanner();
+  const claimsScanner = createClaimsScanner();
   const cardsSent = new Set<string>();
   const draftKey = () => `${run.turns + 1}.${stretchNo}`;
   const sendDraft = (at: number, text: string, cards?: AnswerCard[]) => {
@@ -12406,7 +12424,7 @@ function createTurnText(
     if (/NO_REPLY/.test(open) || (first.checkReport?.() && possibleCheckRetry(open))) return;
     // A reply that copies the house's material stops going out as it is written; its post says so instead
     // (`publishable`, docs/adr/doug-0063-protected-house-material.md).
-    if (withheld || copiesHouseMaterial(open) || (first.holds?.() && claimsAnything(open))) {
+    if (withheld || houseScanner.check(open) || (first.holds?.() && claimsScanner.check(open))) {
       withheld = true;
       return;
     }
@@ -12458,6 +12476,8 @@ function createTurnText(
     } else stretchNo++;
     drafting = false;
     sentText = "";
+    houseScanner.reset();
+    claimsScanner.reset();
   };
   return {
     push(text: string) {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { normalizeUrl, outboundUrlProblem, urlsIn } from "../src/outbound-url";
+import { foldText, normalizeUrl, outboundUrlProblem, urlCopiesPrivateText, urlsIn } from "../src/outbound-url";
 
 const code = (url: string, opts?: Parameters<typeof outboundUrlProblem>[1]) =>
   outboundUrlProblem(url, opts)?.code ?? null;
@@ -73,5 +73,102 @@ describe("outboundUrlProblem", () => {
     expect(normalizeUrl(`https://example.com/a${run}b${run}`)).toBe(`https://example.com/a${run}b`);
     expect(urlsIn(`see https://example.com/a${run}b/ and`)).toEqual([`https://example.com/a${run}b`]);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  test("urlCopiesPrivateText matches naive 24-char sliding-window oracle across 2,000+ boundary, decoy and Unicode cases", () => {
+    const WINDOW = 24;
+    const naive = (url: string, privateText: string[]): boolean => {
+      const u = new URL(url);
+      const rawHash = (() => {
+        try {
+          return decodeURIComponent(u.hash.slice(1).replace(/\+/g, " "));
+        } catch {
+          return u.hash.slice(1);
+        }
+      })();
+      const query = foldText([...u.searchParams.values(), rawHash].filter(Boolean).join(" "));
+      if (query.length < WINDOW) return false;
+      const windows = new Set<string>();
+      for (let i = 0; i + WINDOW <= query.length; i++) windows.add(query.slice(i, i + WINDOW));
+      for (const raw of privateText) {
+        const text = foldText(raw);
+        for (let i = 0; i + WINDOW <= text.length; i++) if (windows.has(text.slice(i, i + WINDOW))) return true;
+      }
+      return false;
+    };
+
+    const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+    let seed = 0x9e3779b9;
+    const nextInt = (max: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed % max;
+    };
+    const randStr = (len: number, chars = alphabet) => {
+      let out = "";
+      for (let i = 0; i < len; i++) out += chars[nextInt(chars.length)];
+      return out;
+    };
+
+    let checks = 0;
+    const assertParity = (query: string, docs: string[]) => {
+      const url = `https://x.io/v?q=${encodeURIComponent(query)}`;
+      const expected = naive(url, docs);
+      expect(urlCopiesPrivateText(url, docs)).toBe(expected);
+      expect(
+        urlCopiesPrivateText(
+          url,
+          docs.map((d) => foldText(d)),
+          true,
+        ),
+      ).toBe(expected);
+      checks++;
+    };
+
+    // Exhaustive alignment matrix: every offset 0..26, overlap lengths 22, 23, 24, 25, prefix & suffix padding.
+    const baseDoc = Array.from({ length: 80 }, (_, i) => alphabet[i % alphabet.length]).join("");
+    for (let start = 0; start <= 26; start++) {
+      for (const overlap of [15, 16, 22, 23, 24, 25]) {
+        const piece = baseDoc.slice(start, start + overlap);
+        for (const padLeft of [0, 1, 7, 8, 9, 17]) {
+          for (const padRight of [0, 1, 8, 9]) {
+            const q = `${"!".repeat(padLeft)}${piece}${"#".repeat(padRight)}`;
+            assertParity(q, [baseDoc]);
+          }
+        }
+      }
+    }
+
+    // Expanding Unicode case-folding (Turkish dotted capital I: 12 chars -> 24 folded chars).
+    assertParity("İ".repeat(11), ["İ".repeat(12)]);
+    assertParity("İ".repeat(12), ["İ".repeat(12)]);
+    assertParity("İ".repeat(12), [`prefix ${"İ".repeat(11)} suffix`]);
+    assertParity("  Mixed\t\nCase   Text   With   Spaces  ", ["mixed case text with spaces"]);
+
+    // Adversarial decoys with high-frequency 16-char repeats.
+    const decoyText = `${"a".repeat(23)}b`.repeat(60);
+    assertParity(`${"a".repeat(23)}c${"a".repeat(23)}d`, [decoyText]);
+    assertParity("a".repeat(24), [decoyText]);
+    assertParity(`x${"a".repeat(23)}b`, [decoyText]);
+    assertParity(`${"a".repeat(16)}b${"a".repeat(7)}`, [decoyText]);
+    assertParity(`${"a".repeat(16)}b${"a".repeat(8)}`, [decoyText]);
+
+    // Deterministic PRNG fuzz (small alphabet for frequent 16-char false hits + embedded 23/24-char substrings).
+    for (let i = 0; i < 600; i++) {
+      const smallAlpha = i % 2 === 0 ? "ab" : "abcd01 ";
+      const docs = [randStr(40 + nextInt(120), smallAlpha), randStr(20 + nextInt(80), smallAlpha)];
+      let query = randStr(24 + nextInt(90), smallAlpha);
+      if (i % 3 === 0) {
+        const src = docs[nextInt(docs.length)] as string;
+        const len = i % 6 === 0 ? 24 : 23;
+        if (src.length >= len) {
+          const at = nextInt(src.length - len + 1);
+          const pos = nextInt(query.length + 1);
+          query = query.slice(0, pos) + src.slice(at, at + len) + query.slice(pos);
+        }
+      }
+      assertParity(query, docs);
+    }
+
+    expect(checks).toBeGreaterThan(2000);
   });
 });

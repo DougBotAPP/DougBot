@@ -187,8 +187,10 @@ const PIX_VALUE = [
   String.raw`\(?${DDD}\)?[\s-]?${SUBSCRIBER}`,
   String.raw`\d{11,14}`,
 ].join("|");
+// Disjoint delimiter/word alternation with atomic word lookahead prevents catastrophic backtracking on prose
+// containing "pix" without a key, while keeping lazy matching so leading `(` or hyphenated emails stay whole.
 const PIX_RE = new RegExp(
-  String.raw`\bpix\b(?:[\s:=\-–()]|[A-Za-zÀ-ÿ]{1,12}){0,24}?(?<value>${PIX_VALUE})(?![\w@-])`,
+  String.raw`\bpix\b(?:[\s:=\-–()]{1,24}?(?:[A-Za-zÀ-ÿ]{1,24}(?![A-Za-zÀ-ÿ])[\s:=\-–()]{0,24}?){0,8}?)??(?<value>${PIX_VALUE})(?![\w@-])`,
   "gid",
 );
 
@@ -201,6 +203,7 @@ interface Span {
 
 function spansOf(re: RegExp, text: string, detector: DlpDetectorId, valid?: (raw: string) => boolean): Span[] {
   const out: Span[] = [];
+  re.lastIndex = 0;
   for (const m of text.matchAll(re)) {
     const raw = m[0];
     if (valid && !valid(raw)) continue;
@@ -252,6 +255,26 @@ function termRegex(terms: string[]): RegExp | null {
   return new RegExp(parts.join("|"), "giu");
 }
 
+const TERM_REGEX_CACHE_MAX = 128;
+const termRegexCache = new Map<string, RegExp | null>();
+
+function compiledTermRegex(terms: readonly string[]): RegExp | null {
+  if (terms.length === 0) return null;
+  const key = JSON.stringify(terms);
+  const cached = termRegexCache.get(key);
+  if (cached !== undefined) return cached;
+  const compiled = termRegex(cleanTerms(terms));
+  if (termRegexCache.size >= TERM_REGEX_CACHE_MAX) {
+    termRegexCache.delete(termRegexCache.keys().next().value as string);
+  }
+  termRegexCache.set(key, compiled);
+  return compiled;
+}
+
+function hasBuiltInDetector(d: DlpDetectorsConfig): boolean {
+  return d.cpf || d.cnpj || d.creditCard || d.email || d.phoneBr || d.pixKey;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Masking
 // ---------------------------------------------------------------------------------------------------------------
@@ -290,18 +313,14 @@ export function maskDlpSample(detector: DlpDetectorId, raw: string): string {
 /** Whether a config looks for anything: on, and a detector on or a custom term. */
 export function dlpActive(config: DlpConfig): boolean {
   if (config.mode === "off") return false;
-  const d = config.detectors;
-  return (
-    d.cpf || d.cnpj || d.creditCard || d.email || d.phoneBr || d.pixKey || cleanTerms(config.customTerms).length > 0
-  );
+  return hasBuiltInDetector(config.detectors) || compiledTermRegex(config.customTerms) !== null;
 }
 
 /** Every enabled detector's matches, overlaps settled by `DLP_DETECTORS`' order, sorted by position. */
-function findSpans(text: string, config: DlpConfig): Span[] {
+function findSpans(text: string, config: DlpConfig, termsRe: RegExp | null): Span[] {
   const d = config.detectors;
   const byDetector: Partial<Record<DlpDetectorId, Span[]>> = {};
-  const terms = termRegex(cleanTerms(config.customTerms));
-  if (terms) byDetector.customTerm = spansOf(terms, text, "customTerm");
+  if (termsRe) byDetector.customTerm = spansOf(termsRe, text, "customTerm");
   if (d.pixKey) byDetector.pixKey = pixSpans(text);
   if (d.email) byDetector.email = spansOf(EMAIL_RE, text, "email");
   if (d.cnpj) byDetector.cnpj = spansOf(CNPJ_RE, text, "cnpj", (raw) => isValidCnpj(onlyDigits(raw)));
@@ -339,8 +358,8 @@ class FindingTally {
   }
 }
 
-function redactInto(text: string, config: DlpConfig, tally: FindingTally): string {
-  const spans = findSpans(text, config);
+function redactInto(text: string, config: DlpConfig, termsRe: RegExp | null, tally: FindingTally): string {
+  const spans = findSpans(text, config, termsRe);
   if (spans.length === 0) return text;
   let out = "";
   let at = 0;
@@ -354,9 +373,11 @@ function redactInto(text: string, config: DlpConfig, tally: FindingTally): strin
 
 /** One text's sensitive data: findings (masked samples only) and the text with each match replaced by its placeholder. */
 export function scanDlpText(text: string, config: DlpConfig): DlpScanResult {
-  if (!dlpActive(config) || !text) return { matched: false, findings: [], redacted: text };
+  if (config.mode === "off" || !text) return { matched: false, findings: [], redacted: text };
+  const termsRe = compiledTermRegex(config.customTerms);
+  if (!hasBuiltInDetector(config.detectors) && !termsRe) return { matched: false, findings: [], redacted: text };
   const tally = new FindingTally();
-  const redacted = redactInto(text, config, tally);
+  const redacted = redactInto(text, config, termsRe, tally);
   const findings = tally.findings();
   return { matched: findings.length > 0, findings, redacted };
 }
@@ -372,11 +393,13 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
  * are kept as they are.
  */
 export function scanDlpInput(input: Record<string, unknown>, config: DlpConfig): DlpInputScanResult {
-  if (!dlpActive(config)) return { matched: false, findings: [], redactedInput: input };
+  if (config.mode === "off") return { matched: false, findings: [], redactedInput: input };
+  const termsRe = compiledTermRegex(config.customTerms);
+  if (!hasBuiltInDetector(config.detectors) && !termsRe) return { matched: false, findings: [], redactedInput: input };
   const tally = new FindingTally();
 
   const walk = (value: unknown, depth: number): unknown => {
-    if (typeof value === "string") return redactInto(value, config, tally);
+    if (typeof value === "string") return redactInto(value, config, termsRe, tally);
     if (!Array.isArray(value) && !isPlainObject(value)) return value;
     if (depth >= DLP_MAX_DEPTH) {
       let json: string;
@@ -385,7 +408,7 @@ export function scanDlpInput(input: Record<string, unknown>, config: DlpConfig):
       } catch {
         return value;
       }
-      const redacted = redactInto(json, config, tally);
+      const redacted = redactInto(json, config, termsRe, tally);
       return redacted === json ? value : redacted;
     }
     if (Array.isArray(value)) return value.map((v) => walk(v, depth + 1));

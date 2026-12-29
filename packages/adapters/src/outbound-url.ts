@@ -109,8 +109,8 @@ export function outboundUrlReview(url: string, checkPrivate = true) {
   if (!checkPrivate) return null;
   const query = foldText(decoded);
   if (query.length < WINDOW) return null;
-  return (texts: string[]) =>
-    texts.length && copiesPrivateText(query, texts) ? problem("outbound.private_text") : null;
+  return (texts: string[], alreadyFolded = false) =>
+    texts.length && copiesPrivateText(query, texts, alreadyFolded) ? problem("outbound.private_text") : null;
 }
 
 /** The text an address carries for its server: its query values and fragment, decoded. */
@@ -119,22 +119,76 @@ function carried(u: URL) {
 }
 
 /** Whether an address's query or fragment copies a private text (`outboundUrlProblem`'s private-text rule alone). */
-export function urlCopiesPrivateText(url: string, privateText: string[]): boolean {
+export function urlCopiesPrivateText(url: string, privateText: string[], alreadyFolded = false): boolean {
   try {
-    return copiesPrivateText(foldText(carried(new URL(url))), privateText);
+    return copiesPrivateText(foldText(carried(new URL(url))), privateText, alreadyFolded);
   } catch {
     return false;
   }
 }
 
+/** Pigeonhole probe block size: any `WINDOW`-char overlap must contain at least one `BLOCK`-char grid probe spaced by `STEP`. */
+const BLOCK = 16;
+const MAX_PAD = WINDOW - BLOCK;
+const STEP = MAX_PAD + 1;
+
 /** Whether some `WINDOW`-long run of `query` appears in a private text (both folded). */
-function copiesPrivateText(query: string, privateText: string[]) {
-  if (query.length < WINDOW) return false;
-  const windows = new Set<string>();
-  for (let i = 0; i + WINDOW <= query.length; i++) windows.add(query.slice(i, i + WINDOW));
-  for (const raw of privateText) {
-    const text = foldText(raw);
-    for (let i = 0; i + WINDOW <= text.length; i++) if (windows.has(text.slice(i, i + WINDOW))) return true;
+function copiesPrivateText(query: string, privateText: string[], alreadyFolded = false): boolean {
+  const qLen = query.length;
+  if (qLen < WINDOW || privateText.length === 0) return false;
+
+  // Every `WINDOW`-char window `[i, i + WINDOW)` (`0 <= i <= qLen - WINDOW`) spans `[i, i + MAX_PAD]` of length `STEP`,
+  // so it contains a unique multiple `p = ceil(i / STEP) * STEP` with `p + BLOCK <= i + WINDOW <= qLen`.
+  const offsets: number[] = [];
+  const needles: string[] = [];
+  if (qLen < BLOCK + 2 * STEP) {
+    for (let p = 0; p + BLOCK <= qLen; p += STEP) {
+      offsets.push(p);
+      needles.push(query.slice(p, p + BLOCK));
+    }
+  } else {
+    const seen = new Set<string>();
+    for (let p = 0; p + BLOCK <= qLen; p += STEP) {
+      const lo = Math.max(0, p - MAX_PAD);
+      const hi = Math.min(qLen, p + BLOCK + MAX_PAD);
+      const key = `${p - lo}:${query.slice(lo, hi)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      offsets.push(p);
+      needles.push(query.slice(p, p + BLOCK));
+    }
+  }
+
+  const probeCount = offsets.length;
+  for (let t = 0; t < privateText.length; t++) {
+    const raw = privateText[t] as string;
+    if (alreadyFolded && raw.length < WINDOW) continue;
+    const text = alreadyFolded ? raw : foldText(raw);
+    const tLen = text.length;
+    if (tLen < WINDOW) continue;
+    for (let k = 0; k < probeCount; k++) {
+      const needle = needles[k] as string;
+      let pos = text.indexOf(needle);
+      if (pos === -1) continue;
+      const p = offsets[k] as number;
+      const qLeftMax = p < MAX_PAD ? p : MAX_PAD;
+      const qRightAvail = qLen - (p + BLOCK);
+      while (pos !== -1) {
+        const maxLeft = pos < qLeftMax ? pos : qLeftMax;
+        let left = 0;
+        while (left < maxLeft && query.charCodeAt(p - 1 - left) === text.charCodeAt(pos - 1 - left)) left++;
+        const need = MAX_PAD - left;
+        if (need === 0) return true;
+        if (need <= qRightAvail && pos + BLOCK + need <= tLen) {
+          let right = 0;
+          while (right < need && query.charCodeAt(p + BLOCK + right) === text.charCodeAt(pos + BLOCK + right)) {
+            right++;
+          }
+          if (right === need) return true;
+        }
+        pos = text.indexOf(needle, pos + 1);
+      }
+    }
   }
   return false;
 }

@@ -162,6 +162,61 @@ describe("scanDlpText", () => {
     expect(scanDlpText(`pixel ${evp}`, only("pixKey")).matched).toBe(false);
   });
 
+  test("PIX edge cases redact the exact value and never backtrack on everyday Portuguese or adversarial prose", () => {
+    const evp = "123e4567-e89b-12d3-a456-426614174000";
+    const hexUuid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    const cases: Array<[string, string]> = [
+      ["pix (11) 98765-4321", "pix [REDACTED:PIX]"],
+      ["pix: (11) 98765-4321", "pix: [REDACTED:PIX]"],
+      ["pix (tel): (11) 98765-4321", "pix (tel): [REDACTED:PIX]"],
+      ["pix +55 (11) 98765-4321", "pix [REDACTED:PIX]"],
+      [`pix:${VALID_CPF_FMT}`, "pix:[REDACTED:PIX]"],
+      ["pix chave=ana@ex.io", "pix chave=[REDACTED:PIX]"],
+      ["pix email joao-silva@empresa.com.br", "pix email [REDACTED:PIX]"],
+      ["pix(11) 98765-4321", "pix[REDACTED:PIX]"],
+      ["pix+5511987654321", "pix[REDACTED:PIX]"],
+      [`pix transferencia ${VALID_CPF_FMT}`, "pix transferencia [REDACTED:PIX]"],
+      [`pix ${hexUuid}`, "pix [REDACTED:PIX]"],
+      [`pixel ${evp}`, `pixel ${evp}`],
+    ];
+    for (const [input, expected] of cases) {
+      expect(scanDlpText(input, only("pixKey")).redacted).toBe(expected);
+    }
+
+    const nonMatching = [
+      "O pagamento via pix foi aprovado ontem pela equipe financeira.",
+      "Recebemos a confirmação do pix referente à fatura mensal de setembro.",
+      `pix ${"abcdefghijkl ".repeat(20)}fim`,
+      `pix${" ".repeat(50_000)}fim`,
+      `pix ${"a".repeat(50_000)}!`,
+      "O pagamento via pix foi aprovado ontem pela equipe financeira. ".repeat(50),
+    ];
+    const started = performance.now();
+    for (const text of nonMatching) {
+      expect(scanDlpText(text, only("pixKey")).matched).toBe(false);
+    }
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  test("custom terms cache reflects updates and scans nested inputs consistently", () => {
+    const terms = ["Projeto Fênix", "Código Alpha"];
+    const cfg = config({ detectors: { ...ALL_OFF }, customTerms: terms });
+    const input = {
+      items: Array.from({ length: 30 }, (_, i) => ({
+        title: i === 5 ? "Relatório do Projeto Fênix" : `Item comum ${i}`,
+        note: i === 12 ? "Usar Código Alpha" : "Sem dados sensíveis",
+      })),
+    };
+    const first = scanDlpInput(input, cfg);
+    const second = scanDlpInput(input, cfg);
+    expect(first).toEqual(second);
+    expect(first.findings).toEqual([{ detector: "customTerm", count: 2, samplesMasked: ["[REDACTED]"] }]);
+    // Mutating the terms array in place must not reuse a stale compiled regex.
+    terms.push("Item comum 0");
+    const third = scanDlpInput(input, cfg);
+    expect(third.findings).toEqual([{ detector: "customTerm", count: 3, samplesMasked: ["[REDACTED]"] }]);
+  });
+
   test("custom terms: case-insensitive, whole words at letter edges, longest first", () => {
     const r = scanDlpText(
       "O projeto fênix e o PROJETO FÊNIX vão bem; Fênix sozinho também. banana não é Ana.",
