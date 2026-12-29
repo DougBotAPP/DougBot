@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { LIVE_LIMITS } from "../limits";
+import { liveMapSize } from "../map-size";
 import { overwriteArray, overwriteMap } from "../restore";
 import { clipRich, richLength, richText } from "../rich/text";
 import { readRich } from "../rich/yjs";
@@ -122,8 +123,9 @@ export function validateSlides(doc: Y.Doc): string[] {
       problems.push(`Slide ${id} has no elements map`);
       return;
     }
-    if (elements.size > limits.elements) {
-      problems.push(`Slide ${id} has ${elements.size} elements (at most ${limits.elements})`);
+    const elementCount = liveMapSize(elements);
+    if (elementCount > limits.elements) {
+      problems.push(`Slide ${id} has ${elementCount} elements (at most ${limits.elements})`);
     }
     elements.forEach((element, elId) => {
       const where = `Element ${elId} of slide ${id}`;

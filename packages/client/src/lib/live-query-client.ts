@@ -1,11 +1,14 @@
 import {
+  hashKey,
   type InvalidateOptions,
   type InvalidateQueryFilters,
+  matchQuery,
   notifyManager,
   type Query,
   type QueryCache,
   QueryClient,
   type QueryClientConfig,
+  type QueryFilters,
 } from "@tanstack/react-query";
 
 /** `["org", orgId, "channel", channelId, "messages" | "thread", …]`: what a conversation on screen is made of. */
@@ -16,6 +19,59 @@ const isMessageList = (q: Query) =>
 
 /** Clients can share a cache. One listener follows all its outstanding reads, even during a reconnect. */
 const waitingByCache = new WeakMap<QueryCache, Set<Query>>();
+const exactIndexedCaches = new WeakSet<QueryCache>();
+
+/**
+ * Gives `QueryCache.find` and `QueryCache.findAll` an O(1) `Map.get` fast path for `exact: true` queries whenever
+ * no cached query defines a custom `queryKeyHashFn` (TanStack's default `find`/`findAll` scans `getAll()`).
+ */
+function installExactLookupFastPath(cache: QueryCache): void {
+  if (exactIndexedCaches.has(cache)) return;
+  exactIndexedCaches.add(cache);
+
+  const customHashQueries = new Set<object>();
+  for (const query of cache.getAll()) {
+    if (query.options.queryKeyHashFn) customHashQueries.add(query);
+  }
+
+  const origBuild = cache.build.bind(cache);
+  cache.build = ((client, options, state) => {
+    const query = origBuild(client, options, state);
+    if (options.queryKeyHashFn || query.options.queryKeyHashFn) customHashQueries.add(query);
+    return query;
+  }) as QueryCache["build"];
+
+  const origAdd = cache.add.bind(cache);
+  cache.add = ((query: Query) => {
+    if (query.options.queryKeyHashFn) customHashQueries.add(query);
+    return origAdd(query);
+  }) as QueryCache["add"];
+
+  const origRemove = cache.remove.bind(cache);
+  cache.remove = ((query: Query) => {
+    customHashQueries.delete(query);
+    return origRemove(query);
+  }) as QueryCache["remove"];
+
+  const origFind = cache.find.bind(cache);
+  cache.find = ((filters: Parameters<QueryCache["find"]>[0]) => {
+    const defaulted = { exact: true, ...filters };
+    if (defaulted.exact === true && defaulted.queryKey !== undefined && customHashQueries.size === 0) {
+      const hit = cache.get(hashKey(defaulted.queryKey));
+      return hit && matchQuery(defaulted, hit) ? hit : undefined;
+    }
+    return origFind(filters);
+  }) as QueryCache["find"];
+
+  const origFindAll = cache.findAll.bind(cache);
+  cache.findAll = ((filters: QueryFilters = {}) => {
+    if (filters.exact === true && filters.queryKey !== undefined && customHashQueries.size === 0) {
+      const hit = cache.get(hashKey(filters.queryKey));
+      return hit && matchQuery(filters, hit) ? [hit] : [];
+    }
+    return origFindAll(filters);
+  }) as QueryCache["findAll"];
+}
 
 /**
  * Lists one server read answers together (the workspace's `GET …/boot`). Back in front, those due a read are asked in
@@ -45,8 +101,24 @@ export class LiveQueryClient extends QueryClient {
     // Back in front: TanStack asks each query whose observers want it (`refetchOnWindowFocus`). The lists of the focus
     // group go together instead (`groupFocusReads`).
     const cache = this.getQueryCache();
+    installExactLookupFastPath(cache);
     const each = cache.onFocus.bind(cache);
     cache.onFocus = () => (this.focusGroup ? this.focusedTogether(this.focusGroup) : each());
+    const eachOnline = cache.onOnline.bind(cache);
+    cache.onOnline = () => {
+      if (!this.focusGroup) {
+        eachOnline();
+        return;
+      }
+      // Inside a workspace, `RealtimeConnection.onReconnect` catches up via `catchUpWorkspace` (one `GET …/boot` +
+      // active conversation). Avoid a redundant per-query refetch storm on browser `online`, while still resuming
+      // fetches paused mid-flight while offline.
+      notifyManager.batch(() => {
+        for (const query of cache.getAll()) {
+          if (query.state.fetchStatus === "paused") query.onOnline();
+        }
+      });
+    };
   }
 
   /** The lists back-in-front reads ask together, or none (each asks on its own again). */

@@ -4,6 +4,7 @@ import { LiveEditError } from "../errors";
 import { isOrderKey, keyBetween, restack, type StackMove } from "../fractional";
 import { newId } from "../ids";
 import { LIVE_LIMITS } from "../limits";
+import { liveMapSize } from "../map-size";
 import { isLiveOrigin } from "../origins";
 import { richFromText, richLength } from "../rich/text";
 import type { RichDoc } from "../rich/types";
@@ -241,7 +242,7 @@ function boxFor(doc: Y.Doc, shape: NewShape, values: Map<string, unknown>): { bo
  * its natural size, scaled down to 640 on its longest side. Returns its id.
  */
 export function addShape(doc: Y.Doc, shape: NewShape, origin: unknown): string {
-  if (shapesMapOf(doc).size >= limits.shapes) {
+  if (liveMapSize(shapesMapOf(doc)) >= limits.shapes) {
     throw new LiveEditError("too_many", `A canvas holds at most ${limits.shapes} shapes`);
   }
   const { values, text } = checkedShape(doc, shape, origin);

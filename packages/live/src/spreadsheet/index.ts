@@ -3,23 +3,222 @@
  * locales, number formats, typed input, edits (cells, formats, rows and columns, sorting, the fill handle, copy and
  * paste), workbooks as plain data, previews, the rules of shape, restoring a version, and the formula engine.
  */
-export * from "./a1";
-export * from "./clipboard";
-export * from "./data";
-export * from "./dates";
-export * from "./doc";
-export * from "./engine";
-export * from "./fill";
-export * from "./format";
-export * from "./formula";
-export * from "./input";
-export * from "./locale";
-export * from "./ops";
-export * from "./preview";
-export * from "./preview-list";
-export * from "./replace";
-export * from "./validate";
-export * from "./values";
+export {
+  type A1Range,
+  type A1Ref,
+  colIndexOf,
+  colName,
+  formatA1,
+  formatA1Range,
+  MAX_A1_COLS,
+  MAX_A1_ROWS,
+  parseA1,
+  parseA1Range,
+  quoteSheetName,
+  r1c1ToA1,
+  shiftA1Formula,
+} from "./a1";
+export {
+  type ClipCell,
+  type ClipSource,
+  copyRange,
+  moveRange,
+  parseHtmlTable,
+  parseTsv,
+  pasteCells,
+  toHtml,
+  toTsv,
+} from "./clipboard";
+export {
+  type SheetCellData,
+  type SheetData,
+  sheetToData,
+  spreadsheetFromData,
+  spreadsheetToData,
+  type WorkbookData,
+} from "./data";
+export {
+  addMonths,
+  dateSerial,
+  daysInMonth,
+  isLeapYear,
+  MAX_DATE_SERIAL,
+  type SerialDate,
+  type SerialTime,
+  serialDate,
+  serialTime,
+  timeSerial,
+} from "./dates";
+export {
+  type BorderSide,
+  type CellData,
+  type CellStyle,
+  cellAt,
+  cellCount,
+  cellKey,
+  cellsMap,
+  cleanCellStyle,
+  cleanSheetName,
+  colIds,
+  colWidth,
+  colWidths,
+  DEFAULT_COL_WIDTH,
+  DEFAULT_COLS,
+  DEFAULT_FONT_PT,
+  DEFAULT_FONT_PX,
+  DEFAULT_ROW_HEIGHT,
+  DEFAULT_ROWS,
+  frozenOf,
+  getCell,
+  indexOf,
+  initSpreadsheet,
+  isHexColor,
+  MAX_COL_WIDTH,
+  MAX_FONT_PT,
+  MAX_ROW_HEIGHT,
+  type Merge,
+  type MergeRange,
+  MIN_FONT_PT,
+  MIN_SIZE,
+  mergesMap,
+  NUMBER_FORMAT_MAX,
+  newSheetMap,
+  nextSheetName,
+  parseCellKey,
+  readCell,
+  readMerge,
+  readMerges,
+  rowHeight,
+  rowHeights,
+  rowIds,
+  SHEET_NAME_MAX,
+  SheetError,
+  type SheetErrorCode,
+  type SheetErrorDetail,
+  type SheetParts,
+  type SheetValues,
+  sameData,
+  sheetByName,
+  sheetIds,
+  sheetMap,
+  sheetName,
+  sheetOrderArray,
+  sheetParts,
+  sheetSize,
+  sheetsMap,
+  sheetTabColor,
+  sizeMap,
+  uniqueSheetName,
+} from "./doc";
+export { MAX_DEPTH, type SheetChange, SheetEngine, type SheetEngineOptions } from "./engine";
+export { fillRange } from "./fill";
+export {
+  changeDecimals,
+  currencyFormat,
+  type FormatKind,
+  type FormattedValue,
+  formatGeneral,
+  formatKind,
+  formatPlain,
+  formatValue,
+  isDateFormat,
+  isNumberFormatPreset,
+  NUMBER_FORMATS,
+  type NumberFormatPreset,
+  numberFormatCode,
+  numberFormatPreset,
+} from "./format";
+export {
+  type Ast,
+  adjustForDeletion,
+  type BinOp,
+  type CanonicalResult,
+  type CellRefId,
+  canonicalFunctionName,
+  type FormulaContext,
+  FormulaError,
+  type FormulaInspection,
+  type FormulaProblem,
+  type FormulaProblemCode,
+  type FormulaRefSpan,
+  FUNCTION_NAMES,
+  type FunctionHelp,
+  functionHelp,
+  functionNames,
+  inspectFormula,
+  MAX_FORMULA_DEPTH,
+  parseCanonical,
+  parseStored,
+  printCanonical,
+  printDisplay,
+  referencedRanges,
+  type ShiftContext,
+  shiftFormula,
+  toCanonical,
+  toDisplay,
+} from "./formula";
+export { type ParsedInput, parseInput, parseNumber, valueInput } from "./input";
+export { currencyAfter, ENGLISH_NAMES, type LocaleNames, localeNames, type SheetLocale, sheetLocale } from "./locale";
+export {
+  addSheet,
+  applyStylePatch,
+  type BorderPreset,
+  borderRange,
+  type CellInput,
+  clearRange,
+  compareCells,
+  deleteCols,
+  deleteRows,
+  deleteSheet,
+  duplicateSheet,
+  ensureSize,
+  formatRange,
+  insertCols,
+  insertRows,
+  mergeRange,
+  moveSheet,
+  renameSheet,
+  rewriteRefs,
+  setColWidth,
+  setFrozen,
+  setInput,
+  setRowHeight,
+  setSheetTab,
+  setValues,
+  sortRange,
+  unmergeRange,
+} from "./ops";
+export {
+  PREVIEW_COLS,
+  PREVIEW_ROWS,
+  type SheetPreview,
+  SPREADSHEET_TEXT_MAX,
+  spreadsheetPreview,
+  spreadsheetText,
+} from "./preview";
+export {
+  type SheetAlign,
+  type SheetList,
+  type SheetListRow,
+  type SheetTone,
+  sheetList,
+  sheetTone,
+} from "./preview-list";
+export { replaceSpreadsheet } from "./replace";
+export { validateSpreadsheet } from "./validate";
+export {
+  booleanFromText,
+  booleanText,
+  type CellError,
+  type CellValue,
+  ERROR_CODES,
+  type ErrorCode,
+  errorFromText,
+  errorKey,
+  errorText,
+  isError,
+  isErrorCode,
+} from "./values";
 export {
   CANONICAL_FORMULA_MAX,
   type CellAt,

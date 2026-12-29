@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { LIVE_LIMITS } from "../limits";
+import { liveMapSize } from "../map-size";
 import { overwriteMap } from "../restore";
 import { richLength, richText } from "../rich/text";
 import { readRich } from "../rich/yjs";
@@ -143,7 +144,8 @@ export function validateCanvas(doc: Y.Doc): string[] {
   const bg = canvasMapOf(doc).get("bg");
   if (bg !== undefined && canvasBackground(doc) !== bg) problems.push("The canvas has an unknown background");
   const map = shapesMapOf(doc);
-  if (map.size > limits.shapes) problems.push(`The canvas has ${map.size} shapes (at most ${limits.shapes})`);
+  const shapeCount = liveMapSize(map);
+  if (shapeCount > limits.shapes) problems.push(`The canvas has ${shapeCount} shapes (at most ${limits.shapes})`);
   map.forEach((shape, id) => {
     const where = `Shape ${id}`;
     if (!(shape instanceof Y.Map)) {

@@ -5,6 +5,7 @@
  * two moves of one sheet, a cell left behind in a row someone deleted) are not problems.
  */
 import * as Y from "yjs";
+import { liveMapSize } from "../map-size";
 import { cleanCellStyle, isHexColor, NUMBER_FORMAT_MAX, parseCellKey, readMerge, sheetIds } from "./doc";
 import { CANONICAL_FORMULA_MAX, SHEET_LIMITS } from "./write";
 
@@ -104,7 +105,7 @@ export function validateSpreadsheet(doc: Y.Doc): string[] {
     const cells = sheet.get("cells");
     if (!(cells instanceof Y.Map)) add(`${label}: its cells aren't a map`);
     else {
-      total += cells.size;
+      total += liveMapSize(cells);
       let bad = 0;
       let first: string | null = null;
       for (const [key, raw] of cells.entries()) {

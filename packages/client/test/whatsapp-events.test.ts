@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { keys } from "../src/api/keys";
 import { applyWhatsAppEvent, isWhatsAppChatsListKey } from "../src/whatsapp/events";
 
@@ -148,5 +148,87 @@ describe("applyWhatsAppEvent scoped invalidation", () => {
 
     applyWhatsAppEvent(qc, ORG, { type: "whatsapp.changed", accountId: ACC } as { type: string });
     for (const key of Object.values(all)) expect(stale(key)).toBe(true);
+  });
+
+  test("bursts of events coalesce with merged scope bitmasks (group + media preserved) and cancelRefetch: false", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const fetches = { messages: 0, details: 0, groupInfo: 0, media: 0 };
+    const mk = (name: keyof typeof fetches) => async () => {
+      fetches[name]++;
+      await Bun.sleep(10);
+      return {};
+    };
+    const obs = [
+      new QueryObserver(qc, { queryKey: keys.whatsappMessages(ORG, ACC, CHAT), queryFn: mk("messages") }),
+      new QueryObserver(qc, { queryKey: keys.whatsappChatDetails(ORG, ACC, CHAT), queryFn: mk("details") }),
+      new QueryObserver(qc, { queryKey: keys.whatsappGroupInfo(ORG, CHAT), queryFn: mk("groupInfo") }),
+      new QueryObserver(qc, { queryKey: keys.whatsappChatMedia(ORG, ACC, CHAT, "media"), queryFn: mk("media") }),
+    ];
+    const offs = obs.map((o) => o.subscribe(() => {}));
+    await Bun.sleep(30);
+    fetches.messages = fetches.details = fetches.groupInfo = fetches.media = 0;
+
+    // Leading event is "message", followed immediately by 25 burst events mixing message, meta, group, and media.
+    applyWhatsAppEvent(qc, ORG, { type: "whatsapp.changed", accountId: ACC, chatId: CHAT, scope: "message" } as {
+      type: string;
+    });
+    for (let i = 0; i < 20; i++) {
+      applyWhatsAppEvent(qc, ORG, { type: "whatsapp.changed", accountId: ACC, chatId: CHAT, scope: "message" } as {
+        type: string;
+      });
+    }
+    applyWhatsAppEvent(qc, ORG, { type: "whatsapp.changed", accountId: ACC, chatId: CHAT, scope: "group" } as {
+      type: string;
+    });
+    applyWhatsAppEvent(qc, ORG, { type: "whatsapp.changed", accountId: ACC, chatId: CHAT, scope: "media" } as {
+      type: string;
+    });
+
+    // Leading edge fired immediately only for message scope; group & media wait for the single trailing flush.
+    await Bun.sleep(30);
+    expect(fetches.messages).toBe(1);
+    expect(fetches.details).toBe(0);
+    expect(fetches.groupInfo).toBe(0);
+    expect(fetches.media).toBe(0);
+
+    // After the 200ms burst window closes, one merged flush refreshes all accumulated scopes.
+    await Bun.sleep(240);
+    expect(fetches.messages).toBe(2);
+    expect(fetches.details).toBe(1);
+    expect(fetches.groupInfo).toBe(1);
+    expect(fetches.media).toBe(1);
+
+    for (const off of offs) off();
+    qc.clear();
+  });
+
+  test("an account-level event cancels queued per-chat trailing flushes for the same org", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let msgFetches = 0;
+    const obs = new QueryObserver(qc, {
+      queryKey: keys.whatsappMessages(ORG, ACC, CHAT),
+      queryFn: async () => ++msgFetches,
+    });
+    const off = obs.subscribe(() => {});
+    await Bun.sleep(20);
+    msgFetches = 0;
+
+    // Two chat events open a trailing flush; an account-level event right after supersedes it.
+    applyWhatsAppEvent(qc, ORG, { type: "whatsapp.changed", accountId: ACC, chatId: CHAT, scope: "message" } as {
+      type: string;
+    });
+    applyWhatsAppEvent(qc, ORG, { type: "whatsapp.changed", accountId: ACC, chatId: CHAT, scope: "message" } as {
+      type: string;
+    });
+    await Bun.sleep(20);
+    expect(msgFetches).toBe(1);
+
+    applyWhatsAppEvent(qc, ORG, { type: "whatsapp.changed", accountId: ACC, scope: "account" } as { type: string });
+    await Bun.sleep(260);
+    // 1 from chat leading + 1 from account leading, 0 redundant trailing flush from chat.
+    expect(msgFetches).toBe(2);
+
+    off();
+    qc.clear();
   });
 });

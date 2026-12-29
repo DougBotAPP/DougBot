@@ -4,6 +4,7 @@
  * through the engine, since values are never stored.
  */
 import type * as Y from "yjs";
+import { liveMapSize } from "../map-size";
 import {
   cellKey,
   cellsMap,
@@ -110,7 +111,7 @@ export function spreadsheetText(doc: Y.Doc, engine: SheetValues, locale: SheetLo
     out += `${sheetName(doc, sheet)}\n`;
     if (out.length >= SPREADSHEET_TEXT_MAX) break;
     const map = cellsMap(doc, sheet);
-    if (!map || map.size === 0) continue;
+    if (!map || liveMapSize(map) === 0) continue;
     const rows = rowIds(doc, sheet);
     const rowAt = indexOf(rows);
     const colAt = indexOf(colIds(doc, sheet));

@@ -16,6 +16,7 @@ export function createQueryClient(handlers: {
   return new LiveQueryClient({
     defaultOptions: {
       queries: {
+        staleTime: 30_000,
         retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
         refetchOnWindowFocus: false,
       },

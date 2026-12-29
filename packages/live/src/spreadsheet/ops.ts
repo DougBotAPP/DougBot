@@ -9,6 +9,7 @@
  */
 import type * as Y from "yjs";
 import { newId } from "../ids";
+import { liveMapSize } from "../map-size";
 import type { LiveOrigin } from "../origins";
 import {
   type BorderSide,
@@ -251,7 +252,8 @@ export function duplicateSheet(doc: Y.Doc, sheetId: string, newName: string, ori
   const name = cleaned
     ? freeName(doc, cleaned)
     : uniqueSheetName(doc, `${sheetName(doc, sheetId).slice(0, 26) || "Sheet"} (2)`);
-  checkCellRoom(doc, cellsMap(doc, sheetId)?.size ?? 0);
+  const cells = cellsMap(doc, sheetId);
+  checkCellRoom(doc, cells ? liveMapSize(cells) : 0);
   const id = newId();
   doc.transact(() => {
     const from = sheetParts(doc, sheetId);
@@ -438,7 +440,7 @@ function cellsIn(
   const cols = parts.cols.toArray();
   const out: { key: string; row: number; col: number; cell: CellData | undefined }[] = [];
   const area = (range.r2 - range.r1 + 1) * (range.c2 - range.c1 + 1);
-  if (area <= parts.cells.size) {
+  if (area <= liveMapSize(parts.cells)) {
     for (let r = range.r1; r <= range.r2; r++) {
       for (let c = range.c1; c <= range.c2; c++) {
         const key = cellKey(rows[r] as string, cols[c] as string);
@@ -874,7 +876,7 @@ function deleteAlong(doc: Y.Doc, sheet: string, along: Along, at: number, count:
     const parts = sheetParts(doc, sheet);
     // Their cells.
     const others = (along === "rows" ? parts.cols : parts.rows).toArray();
-    if (removed.size * others.length <= parts.cells.size) {
+    if (removed.size * others.length <= liveMapSize(parts.cells)) {
       for (const id of removed) {
         for (const other of others) {
           const key = along === "rows" ? cellKey(id, other) : cellKey(other, id);

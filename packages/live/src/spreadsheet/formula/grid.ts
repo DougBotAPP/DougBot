@@ -10,6 +10,7 @@
  * transaction is open serves only that transaction, until its next insert or delete.
  */
 import * as Y from "yjs";
+import { liveMapSize } from "../../map-size";
 
 export interface Axis {
   /** Ids in order. */
@@ -163,7 +164,7 @@ export function orderedSheetIds(doc: Y.Doc): string[] {
     seen.add(id);
     out.push(id);
   }
-  if (out.length < sheets.size) {
+  if (out.length < liveMapSize(sheets)) {
     const missing = [...sheets.keys()].filter((id) => !seen.has(id) && isMap(sheets.get(id))).sort();
     out.push(...missing);
   }

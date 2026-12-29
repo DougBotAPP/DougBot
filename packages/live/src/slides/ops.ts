@@ -4,6 +4,7 @@ import { LiveEditError } from "../errors";
 import { isOrderKey, keyBetween, keysBetween, restack, type StackMove } from "../fractional";
 import { newId } from "../ids";
 import { LIVE_LIMITS } from "../limits";
+import { liveMapSize } from "../map-size";
 import { cloneValue, overwriteText } from "../restore";
 import { richFromText, richLength } from "../rich/text";
 import type { RichDoc } from "../rich/types";
@@ -473,7 +474,7 @@ export function addElement(doc: Y.Doc, slideId: string, el: NewElement, origin: 
   const slide = needSlide(doc, slideId);
   const values = checkedElement(el);
   const elements = elementsMapOf(slide);
-  if ((elements?.size ?? 0) >= limits.elements) {
+  if ((elements ? liveMapSize(elements) : 0) >= limits.elements) {
     throw new LiveEditError("too_many", `A slide holds at most ${limits.elements} elements`);
   }
   const id = newId();
