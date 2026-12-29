@@ -228,6 +228,10 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
   border-top: 1px solid var(--line);
   transition: background 0.12s;
 }
+.drive-row:nth-child(n + 13):not(:hover, :focus-within) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
+}
 .drive-row > .drive-check,
 .drive-table__head > .drive-check {
   justify-self: center;

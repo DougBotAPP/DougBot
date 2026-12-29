@@ -16,9 +16,46 @@ const TABLE_ROWS = 5;
 const TABLE_COLS = 4;
 const DIFF_LINES = 9;
 
+let sharedIo: IntersectionObserver | null = null;
+const seenCallbacks = new Map<Element, () => void>();
+
+function observeSeen(el: Element, onSeen: () => void): () => void {
+  if (!sharedIo) {
+    sharedIo = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const cb = seenCallbacks.get(entry.target);
+          if (cb) {
+            seenCallbacks.delete(entry.target);
+            sharedIo?.unobserve(entry.target);
+            cb();
+          }
+        }
+        if (seenCallbacks.size === 0 && sharedIo) {
+          sharedIo.disconnect();
+          sharedIo = null;
+        }
+      },
+      { rootMargin: "200px" },
+    );
+  }
+  seenCallbacks.set(el, onSeen);
+  sharedIo.observe(el);
+  return () => {
+    if (seenCallbacks.delete(el)) {
+      sharedIo?.unobserve(el);
+      if (seenCallbacks.size === 0 && sharedIo) {
+        sharedIo.disconnect();
+        sharedIo = null;
+      }
+    }
+  };
+}
+
 /**
  * Once the element has been on screen (or there's no IntersectionObserver),
- * true for good: cards load their content only when seen.
+ * true for good: cards load their content only when seen via one shared observer.
  */
 function useSeen<T extends Element>() {
   const [el, setEl] = useState<T | null>(null);
@@ -29,14 +66,7 @@ function useSeen<T extends Element>() {
       setSeen(true);
       return;
     }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) setSeen(true);
-      },
-      { rootMargin: "200px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
+    return observeSeen(el, () => setSeen(true));
   }, [el, seen]);
   return [setEl, seen] as const;
 }

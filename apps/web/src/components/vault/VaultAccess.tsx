@@ -1,4 +1,4 @@
-import type { VaultAccess, VaultScope } from "@dougbot/client";
+import type { Agent, VaultAccess, VaultScope } from "@dougbot/client";
 import { useRoles } from "@dougbot/client";
 import { isEveryone, sortRoles } from "@dougbot/client/lib/roles";
 import {
@@ -237,10 +237,7 @@ export function AgentsAccessDialog({
   );
 }
 
-/** The agents' faces, at most four, or the icon for all of them. */
-export function AgentFaces({ access }: { access: VaultAccess }) {
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
+function AgentFacesResolved({ access, agentById }: { access: VaultAccess; agentById: ReadonlyMap<string, Agent> }) {
   if (access.allAgents)
     return (
       <span className="vlt-faces__all" aria-hidden="true">
@@ -248,7 +245,7 @@ export function AgentFaces({ access }: { access: VaultAccess }) {
       </span>
     );
   const agents = access.agentIds
-    .map((id) => dir.agentById.get(id))
+    .map((id) => agentById.get(id))
     .filter((a): a is NonNullable<typeof a> => a !== undefined);
   if (agents.length === 0) return null;
   return (
@@ -258,6 +255,18 @@ export function AgentFaces({ access }: { access: VaultAccess }) {
       ))}
     </AvatarStack>
   );
+}
+
+function AgentFacesWithDir({ access }: { access: VaultAccess }) {
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  return <AgentFacesResolved access={access} agentById={dir.agentById} />;
+}
+
+/** The agents' faces, at most four, or the icon for all of them. */
+export function AgentFaces({ access, agentById }: { access: VaultAccess; agentById?: ReadonlyMap<string, Agent> }) {
+  if (agentById) return <AgentFacesResolved access={access} agentById={agentById} />;
+  return <AgentFacesWithDir access={access} />;
 }
 
 /**

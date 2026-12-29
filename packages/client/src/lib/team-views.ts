@@ -162,7 +162,9 @@ export function chartByPerson(
   const columns = new Map<string | null, TeamAgent[]>();
   for (const a of shown) {
     const to = reportsTo(a, groups, members, shown);
-    columns.set(to, [...(columns.get(to) ?? []), a]);
+    const list = columns.get(to);
+    if (list) list.push(a);
+    else columns.set(to, [a]);
   }
   const seen = new Set<string>();
   const col = (personId: string | null, list: TeamAgent[]) => {

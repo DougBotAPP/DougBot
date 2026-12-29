@@ -346,7 +346,9 @@ export function groupByChannel<H extends { channelIds: string[] }>(hits: readonl
   const groups = new Map<string, H[]>();
   for (const h of hits) {
     const id = h.channelIds[0] ?? "";
-    groups.set(id, [...(groups.get(id) ?? []), h]);
+    const list = groups.get(id);
+    if (list) list.push(h);
+    else groups.set(id, [h]);
   }
   return [...groups];
 }

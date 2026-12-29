@@ -10,7 +10,7 @@ import {
 } from "@dougbot/client/lib/search-filters";
 import { Button, EmptyState, List, PageHeader, Select, TabPanel, Tabs } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingList } from "@/components/Loading";
@@ -18,6 +18,7 @@ import { useOrg } from "@/components/org-context";
 import { SearchBox } from "@/components/search/SearchBox";
 import { SearchHitContext } from "@/components/search/SearchHitContext";
 import { SearchRecovery } from "@/components/search/SearchRecovery";
+import { useWindowRange } from "@/hooks/useWindowRange";
 import { groupHits, hitLink, type SearchFilter, useWorkspaceSearch } from "@/hooks/useWorkspaceSearch";
 
 /**
@@ -43,7 +44,8 @@ export function SearchPage({
   const ws = useWorkspaceSearch(false, { q: initialQ, filter: initialFilter, sort: initialSort });
   const { chips, setChips, q, filter, setFilter, search, hits, active, filtered, placeOf, dmWith, remember } = ws;
   const { places } = ws;
-  const terms = searchTerms(q);
+  const terms = useMemo(() => searchTerms(q), [q]);
+  const groupedHits = useMemo(() => groupHits(hits), [hits]);
   // The channel or DM it was opened from, once its name is known; only once per scope value, so removing the chip
   // sticks when the channel list refetches.
   const scopedFor = useRef<string | undefined>(undefined);
@@ -118,7 +120,7 @@ export function SearchPage({
           />
         </div>
       )}
-      {groupHits(hits).map(([kind, list]) =>
+      {groupedHits.map(([kind, list]) =>
         kind === "message" ? (
           groupHitsByPlace(list).map((group) => {
             const place = placeOf(group.channelId);
@@ -137,8 +139,9 @@ export function SearchPage({
                 <h2 className="ac-eyebrow" style={{ margin: 0, textTransform: "none", letterSpacing: "normal" }}>
                   {heading}
                 </h2>
-                <List>
-                  {group.hits.map((h) => (
+                <WindowedHitList
+                  items={group.hits}
+                  render={(h) => (
                     <HitRow
                       key={h.sourceId}
                       orgId={org.id}
@@ -148,8 +151,8 @@ export function SearchPage({
                       dm={dmWith(group.channelId)}
                       onOpen={remember}
                     />
-                  ))}
-                </List>
+                  )}
+                />
               </section>
             );
           })
@@ -162,8 +165,9 @@ export function SearchPage({
             <h2 className="ac-eyebrow" style={{ margin: 0 }}>
               {t(`searchPage.kinds.${kind as "message"}`)}
             </h2>
-            <List>
-              {list.map((h) => {
+            <WindowedHitList
+              items={list}
+              render={(h) => {
                 const c = placeOf(h.channelIds[0]);
                 return (
                   <HitRow
@@ -177,8 +181,8 @@ export function SearchPage({
                     onOpen={remember}
                   />
                 );
-              })}
-            </List>
+              }}
+            />
           </section>
         ),
       )}
@@ -223,6 +227,18 @@ export function SearchPage({
           <TabPanel value={filter}>{results}</TabPanel>
         </Tabs>
       )}
+    </div>
+  );
+}
+
+function WindowedHitList({ items, render }: { items: readonly SearchHit[]; render: (hit: SearchHit) => ReactNode }) {
+  const win = useWindowRange<HTMLDivElement>({ count: items.length, rowHeight: 72 });
+  const visible = win.windowed ? items.slice(win.start, win.end) : items;
+  return (
+    <div ref={win.ref}>
+      <List style={win.windowed ? { paddingTop: win.topPad, paddingBottom: win.bottomPad } : undefined}>
+        {visible.map(render)}
+      </List>
     </div>
   );
 }

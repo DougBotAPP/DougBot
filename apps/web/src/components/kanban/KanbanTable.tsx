@@ -1,5 +1,6 @@
 import { formatFieldValue, isCardStale, type KanbanBoard, type KanbanCard, useUpdateKanbanCard } from "@dougbot/client";
 import { Button, Chip, Icon, Select } from "@dougbot/ui";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { dueWords, KanbanFaces, KanbanLabelChip, useKanbanFailed } from "./parts";
@@ -24,8 +25,9 @@ export function KanbanTable({
   const { org } = useOrg();
   const failed = useKanbanFailed();
   const updateCard = useUpdateKanbanCard(org.id, board.id);
-  const listById = new Map(board.lists.map((l) => [l.id, l]));
-  const listOptions = board.lists.map((l) => ({ value: l.id, label: l.name }));
+  const listById = useMemo(() => new Map(board.lists.map((l) => [l.id, l])), [board.lists]);
+  const labelById = useMemo(() => new Map(board.labels.map((l) => [l.id, l])), [board.labels]);
+  const listOptions = useMemo(() => board.lists.map((l) => ({ value: l.id, label: l.name })), [board.lists]);
   const customFields = board.fields ?? [];
 
   const SortBtn = ({ col, label }: { col: string; label: string }) => {
@@ -119,7 +121,7 @@ export function KanbanTable({
                 <td>
                   <div className="kb-table__labels">
                     {card.labels.flatMap((id) => {
-                      const label = board.labels.find((l) => l.id === id);
+                      const label = labelById.get(id);
                       return label ? [<KanbanLabelChip key={id} label={label} />] : [];
                     })}
                   </div>

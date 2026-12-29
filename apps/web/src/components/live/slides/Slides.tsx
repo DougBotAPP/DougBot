@@ -302,7 +302,11 @@ export function Slides(props: LiveEditorProps) {
     for (const p of peers) {
       if (p.self) continue;
       const at = p.state.presenting?.slide ?? p.state.at?.slide;
-      if (at) map.set(at, [...(map.get(at) ?? []), p]);
+      if (at) {
+        const list = map.get(at);
+        if (list) list.push(p);
+        else map.set(at, [p]);
+      }
     }
     return map;
   }, [peers]);

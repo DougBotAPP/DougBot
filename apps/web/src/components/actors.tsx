@@ -2,6 +2,7 @@ import type { Actor } from "@dougbot/client";
 import { listsAgent } from "@dougbot/client/lib/audience";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Icon, type SelectOption } from "@dougbot/ui";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -19,7 +20,10 @@ export function useActors() {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const name = (a: Actor) => dir.authorName({ type: a.type, id: a.id } as Parameters<typeof dir.authorName>[0]);
+  const name = useCallback(
+    (a: Actor) => dir.authorName({ type: a.type, id: a.id } as Parameters<typeof dir.authorName>[0]),
+    [dir],
+  );
   // Keyed by who it is: a list of faces (`.map(… avatar)`) needs no key of its own.
   const avatar = (a: Actor, size: "xs" | "sm" = "xs") => (
     <ActorAvatar key={actorKey(a)} size={size} actor={a} name={name(a)} />

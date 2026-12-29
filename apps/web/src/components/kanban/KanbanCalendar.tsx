@@ -7,6 +7,19 @@ import { useTranslation } from "react-i18next";
 /** How many cards a day shows before "Mais N" opens the rest. */
 const DAY_ROOM = 3;
 
+const CAL_FMT_CACHE = new Map<string, Intl.DateTimeFormat>();
+
+function calFormatter(kind: "wd" | "my", locale: string): Intl.DateTimeFormat {
+  const key = `${kind}|${locale}`;
+  let fmt = CAL_FMT_CACHE.get(key);
+  if (!fmt) {
+    if (CAL_FMT_CACHE.size >= 32) CAL_FMT_CACHE.clear();
+    fmt = new Intl.DateTimeFormat(locale, kind === "wd" ? { weekday: "short" } : { month: "long", year: "numeric" });
+    CAL_FMT_CACHE.set(key, fmt);
+  }
+  return fmt;
+}
+
 /**
  * A board by due date (docs/adr/doug-0050-boards.md): a month, its weeks as rows from Monday, each card with a due
  * day a chip on that day in its first label's colour (gray without one), struck through once done. A chip opens its
@@ -17,26 +30,25 @@ export function KanbanCalendar({ board, onOpen }: { board: KanbanBoard; onOpen: 
   const today = new Date();
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [open, setOpen] = useState<string | null>(null);
-  const cards = board.lists.flatMap((l) => l.cards);
+  const cards = useMemo(() => board.lists.flatMap((l) => l.cards), [board.lists]);
+  const labelColorById = useMemo(() => new Map(board.labels.map((l) => [l.id, l.color])), [board.labels]);
   const days = useMemo(() => {
     const out = new Map<string, KanbanCard[]>();
-    for (const c of board.lists.flatMap((l) => l.cards)) {
+    for (const c of cards) {
       if (!c.due) continue;
-      out.set(c.due, [...(out.get(c.due) ?? []), c]);
+      const bucket = out.get(c.due);
+      if (bucket) bucket.push(c);
+      else out.set(c.due, [c]);
     }
     return out;
-  }, [board]);
+  }, [cards]);
   const undated = cards.filter((c) => !c.due).length;
   const grid = monthGrid(month, 1);
-  const weekdays = grid
-    .slice(0, 7)
-    .map((d) => capitalize(new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d), i18n.language));
-  const name = capitalize(
-    new Intl.DateTimeFormat(i18n.language, { month: "long", year: "numeric" }).format(month),
-    i18n.language,
-  );
+  const wdFmt = calFormatter("wd", i18n.language);
+  const weekdays = grid.slice(0, 7).map((d) => capitalize(wdFmt.format(d), i18n.language));
+  const name = capitalize(calFormatter("my", i18n.language).format(month), i18n.language);
   const step = (by: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + by, 1));
-  const colorOf = (card: KanbanCard) => board.labels.find((l) => l.id === card.labels[0])?.color ?? "gray";
+  const colorOf = (card: KanbanCard) => (card.labels[0] ? labelColorById.get(card.labels[0]) : undefined) ?? "gray";
   return (
     <section className="plan-cal kb-cal" aria-label={name}>
       <div className="plan-cal__bar">

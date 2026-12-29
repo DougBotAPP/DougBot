@@ -30,11 +30,32 @@ export function currentInitiative(
 
 export const canResume = (item: Initiative) => item.status === "paused" || item.status === "snoozed";
 
+const SNOOZE_DT_CACHE = new Map<string, Intl.DateTimeFormat>();
+const USD_FMT_CACHE = new Map<string, Intl.NumberFormat>();
+
+function snoozeDt(locale: string): Intl.DateTimeFormat {
+  let fmt = SNOOZE_DT_CACHE.get(locale);
+  if (!fmt) {
+    if (SNOOZE_DT_CACHE.size >= 64) SNOOZE_DT_CACHE.clear();
+    fmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+    SNOOZE_DT_CACHE.set(locale, fmt);
+  }
+  return fmt;
+}
+
+function usdFmt(locale: string): Intl.NumberFormat {
+  let fmt = USD_FMT_CACHE.get(locale);
+  if (!fmt) {
+    if (USD_FMT_CACHE.size >= 64) USD_FMT_CACHE.clear();
+    fmt = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 4 });
+    USD_FMT_CACHE.set(locale, fmt);
+  }
+  return fmt;
+}
+
 export function initiativeStatus(t: TFunction, locale: string, item: Initiative) {
   if (item.status === "snoozed" && item.until) {
-    const when = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-      new Date(item.until),
-    );
+    const when = snoozeDt(locale).format(new Date(item.until));
     return t("proactivity.until", { when });
   }
   return t(`proactivity.status.${item.status}`);
@@ -101,7 +122,7 @@ export function proactivityStats(t: TFunction, locale: string, stats: Proactivit
     label: t(`proactivity.stats.${key}`),
     value: String(stats[key]),
   }));
-  const usd = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 4 });
+  const usd = usdFmt(locale);
   return [
     ...numbers,
     {

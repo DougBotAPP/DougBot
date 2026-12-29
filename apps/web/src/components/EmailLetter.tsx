@@ -8,9 +8,19 @@ import { EmailFiles } from "./EmailFiles";
 import "./email-letter.css";
 
 /** "Ana <ana@acme.com>" as its name and its address; an address alone is the name. */
-function senderOf(from: string) {
-  const [, name = "", address = ""] = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(from) ?? [];
-  return name ? { name, address } : { name: address || from, address: "" };
+export function senderOf(from: string) {
+  const trimmed = from.trim();
+  if (!trimmed.endsWith(">")) return { name: from, address: "" };
+  const lt = trimmed.indexOf("<");
+  if (lt < 0) return { name: from, address: "" };
+  const address = trimmed.slice(lt + 1, -1);
+  if (!address || address.includes(">")) return { name: from, address: "" };
+  let raw = trimmed.slice(0, lt).trimEnd();
+  if (raw.startsWith('"')) raw = raw.slice(1);
+  if (raw.endsWith('"')) raw = raw.slice(0, -1);
+  else raw = raw.trimEnd();
+  if (raw.includes('"')) return { name: from, address: "" };
+  return raw ? { name: raw, address } : { name: address || from, address: "" };
 }
 
 /**

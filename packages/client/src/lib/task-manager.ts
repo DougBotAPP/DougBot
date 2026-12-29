@@ -201,7 +201,11 @@ export function taskWaitGroups(tasks: ManagedTask[]): TaskWaitGroup[] {
   const byLimit = new Map<string, ManagedTask[]>();
   for (const task of tasks) {
     const key = taskState(task) === "waiting" ? limitKey(task) : null;
-    if (key) byLimit.set(key, [...(byLimit.get(key) ?? []), task]);
+    if (key) {
+      const list = byLimit.get(key);
+      if (list) list.push(task);
+      else byLimit.set(key, [task]);
+    }
   }
   return [...byLimit]
     .filter(([, list]) => list.length > 1)
@@ -565,7 +569,12 @@ export const helpersOf = (tasks: readonly Pick<ManagedTask, "helpers">[]) =>
 /** Tasks in groups by `keyOf`, oldest group first, each group oldest first. */
 function tasksBy(tasks: ManagedTask[], keyOf: (task: ManagedTask) => string, stopping: ReadonlySet<string>) {
   const byAgent = new Map<string, ManagedTask[]>();
-  for (const task of tasks) byAgent.set(keyOf(task), [...(byAgent.get(keyOf(task)) ?? []), task]);
+  for (const task of tasks) {
+    const key = keyOf(task);
+    const list = byAgent.get(key);
+    if (list) list.push(task);
+    else byAgent.set(key, [task]);
+  }
   const groups: AgentTasks[] = [...byAgent].map(([agentId, list]) => {
     const sorted = [...list].sort((a, b) => taskSince(a) - taskSince(b));
     const stoppable = sorted.filter((t) => t.canStop && !stopping.has(t.runId));

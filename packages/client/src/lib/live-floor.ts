@@ -59,12 +59,38 @@ export const initialFloor = (holder: string | null = null, now = 0): FloorState 
 /** Lower case without accents: "Ágata" and "agata" are one name. */
 export const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** What calls an agent: its full name, its first name (3 letters or more), its handle. */
-export function namesOf(agent: FloorAgent): string[] {
+type FoldedAgentNames = { name: string; handle: string; names: string[]; first: string };
+const FOLDED_AGENT_CACHE = new WeakMap<FloorAgent, FoldedAgentNames>();
+const NAME_RE_CACHE = new Map<string, RegExp>();
+const MAX_NAME_RE = 256;
+
+function foldedAgent(agent: FloorAgent): FoldedAgentNames {
+  const hit = FOLDED_AGENT_CACHE.get(agent);
+  if (hit && hit.name === agent.name && hit.handle === agent.handle) return hit;
   const full = fold(agent.name).trim();
   const first = full.split(/\s+/)[0] ?? "";
   const handle = fold(agent.handle);
-  return [...new Set([full, first.length >= 3 ? first : "", handle, handle.replace(/[-_]/g, " ")].filter(Boolean))];
+  const names = [
+    ...new Set([full, first.length >= 3 ? first : "", handle, handle.replace(/[-_]/g, " ")].filter(Boolean)),
+  ];
+  const entry: FoldedAgentNames = { name: agent.name, handle: agent.handle, names, first };
+  FOLDED_AGENT_CACHE.set(agent, entry);
+  return entry;
+}
+
+function nameRegExp(name: string): RegExp {
+  let re = NAME_RE_CACHE.get(name);
+  if (!re) {
+    if (NAME_RE_CACHE.size >= MAX_NAME_RE) NAME_RE_CACHE.clear();
+    re = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(name)}(?=$|[^\\p{L}\\p{N}])`, "u");
+    NAME_RE_CACHE.set(name, re);
+  }
+  return re;
+}
+
+/** What calls an agent: its full name, its first name (3 letters or more), its handle. */
+export function namesOf(agent: FloorAgent): string[] {
+  return [...foldedAgent(agent).names];
 }
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -96,8 +122,9 @@ export function namedAgent(text: string, agents: FloorAgent[], except?: string |
   let best: { id: string; at: number } | null = null;
   for (const agent of agents) {
     if (agent.id === except) continue;
-    for (const name of namesOf(agent)) {
-      const match = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(name)}(?=$|[^\\p{L}\\p{N}])`, "u").exec(folded);
+    for (const name of foldedAgent(agent).names) {
+      if (!folded.includes(name)) continue;
+      const match = nameRegExp(name).exec(folded);
       if (match && (!best || match.index < best.at)) best = { id: agent.id, at: match.index };
     }
   }
@@ -105,7 +132,7 @@ export function namedAgent(text: string, agents: FloorAgent[], except?: string |
   for (const word of folded.matchAll(/[\p{L}\p{N}]{5,}/gu)) {
     for (const agent of agents) {
       if (agent.id === except) continue;
-      const first = fold(agent.name).trim().split(/\s+/)[0] ?? "";
+      const first = foldedAgent(agent).first;
       const max = first.length >= 8 ? 2 : 1;
       if (first.length >= 5 && distance(word[0], first, max) <= max && (!best || (word.index ?? 0) < best.at))
         best = { id: agent.id, at: word.index ?? 0 };

@@ -207,7 +207,11 @@ const FileDiff = memo(function FileDiff({
   const notes = useMemo(() => {
     const by = new Map<number, DevComment[]>();
     for (const c of comments) {
-      if (c.path === f.path && c.line !== null) by.set(c.line, [...(by.get(c.line) ?? []), c]);
+      if (c.path === f.path && c.line !== null) {
+        const list = by.get(c.line);
+        if (list) list.push(c);
+        else by.set(c.line, [c]);
+      }
     }
     return by;
   }, [comments, f.path]);

@@ -27,6 +27,10 @@
   margin: 0;
   padding: 0;
 }
+.audit__list > li:nth-child(n + 13):not(:hover, :focus-within) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
 .audit__more {
   display: flex;
   justify-content: center;

@@ -358,9 +358,10 @@ const SECRET_PATTERNS: [RegExp, string][] = [
   [/\b(password|senha|passwd|secret|api[_ -]?key|token)\s*[:=]\s*\S{6,}/gi, `$1 ${REDACTED}`],
 ];
 
+const KEY_TEST_PATTERNS: RegExp[] = KEY_FORMATS.map(([re]) => new RegExp(re.source, re.flags.replace("g", "")));
+
 /** A file that holds a key: one by its format, or one set in its text (`setsCredential`, as the server checks). */
-export const holdsKey = (text: string) =>
-  KEY_FORMATS.some(([re]) => new RegExp(re.source, re.flags.replace("g", "")).test(text)) || setsCredential(text);
+export const holdsKey = (text: string) => KEY_TEST_PATTERNS.some((re) => re.test(text)) || setsCredential(text);
 
 export function scrubSecrets(text: string): { text: string; redacted: boolean } {
   let out = text;

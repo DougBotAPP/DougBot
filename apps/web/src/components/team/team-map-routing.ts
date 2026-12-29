@@ -426,8 +426,12 @@ export function routeMapEdges(
     const byPerson = new Map<string, typeof valid>();
     const byCol = new Map<string, typeof valid>();
     for (const o of valid) {
-      byPerson.set(o.personId, [...(byPerson.get(o.personId) ?? []), o]);
-      byCol.set(o.colId, [...(byCol.get(o.colId) ?? []), o]);
+      const pList = byPerson.get(o.personId);
+      if (pList) pList.push(o);
+      else byPerson.set(o.personId, [o]);
+      const cList = byCol.get(o.colId);
+      if (cList) cList.push(o);
+      else byCol.set(o.colId, [o]);
     }
     for (const list of byPerson.values()) {
       list.sort((a, b) => (colById.get(a.colId)?.rect.left ?? 0) - (colById.get(b.colId)?.rect.left ?? 0));
@@ -509,7 +513,9 @@ export function routeMapEdges(
     const valid = specs.line.filter((l) => layout.supervisors.has(l.supId) && layout.agents.has(l.agentId));
     const bySup = new Map<string, typeof valid>();
     for (const l of valid) {
-      bySup.set(l.supId, [...(bySup.get(l.supId) ?? []), l]);
+      const list = bySup.get(l.supId);
+      if (list) list.push(l);
+      else bySup.set(l.supId, [l]);
     }
     for (const list of bySup.values()) {
       list.sort((a, b) => {

@@ -470,7 +470,11 @@ export function Stage(props: StageProps) {
     const map = new Map<string, Peer[]>();
     for (const p of peers) {
       if (p.self || p.state.at?.slide !== slide.id) continue;
-      for (const id of p.state.sel?.slide ?? []) map.set(id, [...(map.get(id) ?? []), p]);
+      for (const id of p.state.sel?.slide ?? []) {
+        const list = map.get(id);
+        if (list) list.push(p);
+        else map.set(id, [p]);
+      }
     }
     return map;
   }, [peers, slide.id]);

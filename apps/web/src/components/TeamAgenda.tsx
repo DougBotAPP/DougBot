@@ -352,14 +352,34 @@ const dateOf = (day: string) => {
   return new Date(y, m - 1, d);
 };
 
+const AGENDA_FMT_CACHE = new Map<string, Intl.DateTimeFormat>();
+
+function agendaFmt(kind: "short" | "long" | "chip", locale: string): Intl.DateTimeFormat {
+  const key = `${kind}|${locale}`;
+  let fmt = AGENDA_FMT_CACHE.get(key);
+  if (!fmt) {
+    if (AGENDA_FMT_CACHE.size >= 64) AGENDA_FMT_CACHE.clear();
+    fmt = new Intl.DateTimeFormat(
+      locale,
+      kind === "short"
+        ? { day: "numeric", month: "short" }
+        : kind === "long"
+          ? { weekday: "long", day: "numeric" }
+          : { weekday: "short", day: "numeric" },
+    );
+    AGENDA_FMT_CACHE.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** "16 nov". */
 function shortDay(locale: string, day: string) {
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(dateOf(day));
+  return agendaFmt("short", locale).format(dateOf(day));
 }
 
 /** "Hoje · segunda, 16", "Amanhã · terça, 17", "quarta, 18"; `short`: "hoje", "amanhã", "quarta, 18". */
 function dayLabel(t: TFunction, locale: string, day: string, today: string, short = false) {
-  const text = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric" }).format(dateOf(day));
+  const text = agendaFmt("long", locale).format(dateOf(day));
   const away = daysBetween(today, day);
   if (short && away === 0) return t("home.agenda.todayShort");
   if (short && away === 1) return t("home.agenda.tomorrowShort");
@@ -374,6 +394,6 @@ function chipDay(t: TFunction, locale: string, day: string, today: string) {
   const away = daysBetween(today, day);
   if (away === 0) return t("home.agenda.todayChip");
   if (away === 1) return t("home.agenda.tomorrowChip");
-  const text = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric" }).format(dateOf(day));
+  const text = agendaFmt("chip", locale).format(dateOf(day));
   return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
 }

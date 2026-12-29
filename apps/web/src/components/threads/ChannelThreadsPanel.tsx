@@ -18,7 +18,7 @@ import {
   Segmented,
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentSpinner } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
@@ -26,6 +26,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { useEscClose } from "@/hooks/useEscClose";
+import { useWindowRange } from "@/hooks/useWindowRange";
 import { useStreamsStructural } from "@/realtime/context";
 import { useThreadControls } from "./ThreadBits";
 import "./threads.css";
@@ -200,13 +201,33 @@ export function ChannelThreadsPanel({
   const pickedThreads = useMemo(() => selectableVisible.filter((th) => picked.has(th.id)), [selectableVisible, picked]);
   const allPicked = selectableVisible.length > 0 && pickedThreads.length === selectableVisible.length;
 
-  const togglePick = (id: string) =>
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const togglePick = useCallback(
+    (id: string) =>
+      setPicked((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
+    [],
+  );
+
+  const controlsRef = useRef(controls);
+  controlsRef.current = controls;
+  const liveAgentsRef = useRef(liveAgents);
+  liveAgentsRef.current = liveAgents;
+  const handleSettleThread = useCallback((thread: ThreadInfo) => {
+    const withWork = liveAgentsRef.current.has(thread.id) && !thread.working ? { ...thread, working: true } : thread;
+    controlsRef.current.request([withWork], thread.state === "archived" ? "unarchive" : "archive");
+  }, []);
+  const handleOpenCard = useCallback(
+    (threadId: string) => {
+      openerIdRef.current = threadId;
+      onOpenThread(threadId);
+    },
+    [onOpenThread],
+  );
+  const win = useWindowRange<HTMLDivElement>({ count: visible.length, rowHeight: 112 });
 
   const exitSelecting = () => {
     setSelecting(false);
@@ -375,26 +396,24 @@ export function ChannelThreadsPanel({
             </EmptyState>
           )
         ) : (
-          <div className="threads-panel__list">
-            {visible.map((thread) => (
+          <div ref={win.ref} className="threads-panel__list">
+            {win.topPad > 0 && <div aria-hidden="true" style={{ height: win.topPad }} />}
+            {(win.windowed ? visible.slice(win.start, win.end) : visible).map((thread) => (
               <ThreadPanelCard
                 key={thread.id}
                 thread={thread}
+                actorName={actors.name}
                 liveAgent={liveAgents.get(thread.id) ?? null}
                 locale={i18n.language}
                 selecting={selecting}
                 picked={picked.has(thread.id)}
                 busy={controls.pending}
-                onTogglePick={() => togglePick(thread.id)}
-                onSettle={() =>
-                  controls.request([withLiveWork(thread)], thread.state === "archived" ? "unarchive" : "archive")
-                }
-                onOpen={() => {
-                  openerIdRef.current = thread.id;
-                  onOpenThread(thread.id);
-                }}
+                onTogglePick={togglePick}
+                onSettle={handleSettleThread}
+                onOpen={handleOpenCard}
               />
             ))}
+            {win.bottomPad > 0 && <div aria-hidden="true" style={{ height: win.bottomPad }} />}
           </div>
         )}
       </div>
@@ -441,8 +460,9 @@ export function ChannelThreadsPanel({
   );
 }
 
-function ThreadPanelCard({
+const ThreadPanelCard = memo(function ThreadPanelCard({
   thread,
+  actorName,
   liveAgent,
   locale,
   selecting,
@@ -453,17 +473,17 @@ function ThreadPanelCard({
   onOpen,
 }: {
   thread: ThreadInfo;
+  actorName: (a: Actor) => string;
   liveAgent: string | null;
   locale: string;
   selecting: boolean;
   picked: boolean;
   busy: boolean;
-  onTogglePick: () => void;
-  onSettle: () => void;
-  onOpen: () => void;
+  onTogglePick: (threadId: string) => void;
+  onSettle: (thread: ThreadInfo) => void;
+  onOpen: (threadId: string) => void;
 }) {
   const { t } = useTranslation();
-  const actors = useActors();
   const title = threadTitle(thread);
   const people = participantsOf(thread);
   const status = threadStatus(thread);
@@ -478,8 +498,8 @@ function ThreadPanelCard({
   const last = thread.lastMessage;
   const rawPreview = last ? previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind).trim() : "";
   const showPreview = Boolean(last && rawPreview && fold(rawPreview) !== fold(title));
-  const lastAuthorName = last ? actors.name(actorOf(last.author)) : "";
-  const missionAgent = thread.mission ? actors.name({ type: "agent", id: thread.mission.agentId }) : "";
+  const lastAuthorName = last ? actorName(actorOf(last.author)) : "";
+  const missionAgent = thread.mission ? actorName({ type: "agent", id: thread.mission.agentId }) : "";
 
   const badge = work ? (
     <span className={`threads-panel__state threads-panel__state--${workTone}`}>
@@ -521,7 +541,7 @@ function ThreadPanelCard({
         className="threads-panel__item"
         data-thread-id={thread.id}
         aria-pressed={selecting ? picked : undefined}
-        onClick={selecting ? (thread.canManage ? onTogglePick : undefined) : onOpen}
+        onClick={selecting ? (thread.canManage ? () => onTogglePick(thread.id) : undefined) : () => onOpen(thread.id)}
       >
         <span className="threads-panel__top">
           <span className="threads-panel__who">
@@ -533,7 +553,7 @@ function ThreadPanelCard({
               <span className="threads-panel__faces" aria-hidden="true">
                 <AvatarStack>
                   {people.slice(0, 3).map((p) => (
-                    <ActorAvatar key={actorKey(p)} actor={p} name={actors.name(p)} size="xs" framed />
+                    <ActorAvatar key={actorKey(p)} actor={p} name={actorName(p)} size="xs" framed />
                   ))}
                 </AvatarStack>
               </span>
@@ -585,11 +605,11 @@ function ThreadPanelCard({
           className="threads-panel__quick"
           disabled={busy}
           title={quickTitle}
-          onClick={onSettle}
+          onClick={() => onSettle(thread)}
         >
           {quickText}
         </Button>
       )}
     </article>
   );
-}
+});

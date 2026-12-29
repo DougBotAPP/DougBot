@@ -654,7 +654,10 @@ const ITEM_STAGE: Record<PortalStatus, PortalColumn> = {
 export function portalCalendar(plan: PortalPlan, by: PortalCalendarBy): Map<string, PortalCalendarEntry[]> {
   const days = new Map<string, PortalCalendarEntry[]>();
   const put = (day: string | null, entry: PortalCalendarEntry) => {
-    if (day) days.set(day, [...(days.get(day) ?? []), entry]);
+    if (!day) return;
+    const list = days.get(day);
+    if (list) list.push(entry);
+    else days.set(day, [entry]);
   };
   for (const card of planCards(plan)) {
     put(by === "post" ? portalDayOf(card.postOn) : card.produceOn, {

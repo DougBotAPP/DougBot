@@ -80,9 +80,22 @@ export function parseChart(source: string): ChartSpec | null {
 
 const PREFIX = new Set(["R$", "US$", "$", "€", "£"]);
 
+const CHART_NUM_CACHE = new Map<string, Intl.NumberFormat>();
+
+function chartNumberFormat(locale: string, digits: 1 | 2): Intl.NumberFormat {
+  const key = `${locale}|${digits}`;
+  let fmt = CHART_NUM_CACHE.get(key);
+  if (!fmt) {
+    if (CHART_NUM_CACHE.size >= 64) CHART_NUM_CACHE.clear();
+    fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: digits });
+    CHART_NUM_CACHE.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** 15 → "15%", 1200 → "R$ 1.200", 6.7 → "6,7%" (pt-BR), 120 with "ms" → "120 ms". */
 export function formatChartValue(value: number, unit: string | undefined, locale: string): string {
-  const n = new Intl.NumberFormat(locale, { maximumFractionDigits: Math.abs(value) < 10 ? 2 : 1 }).format(value);
+  const n = chartNumberFormat(locale, Math.abs(value) < 10 ? 2 : 1).format(value);
   if (!unit) return n;
   if (unit === "%") return `${n}%`;
   return PREFIX.has(unit) ? `${unit} ${n}` : `${n} ${unit}`;

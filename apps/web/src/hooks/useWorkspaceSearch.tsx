@@ -34,7 +34,11 @@ const ORDER: SearchKind[] = ["action", "message", "context_item"];
 /** Hits grouped by kind (the team's actions first), each group in the order the server ranked it. */
 export function groupHits(hits: SearchHit[]) {
   const groups = new Map<SearchKind, SearchHit[]>();
-  for (const h of hits) groups.set(h.kind, [...(groups.get(h.kind) ?? []), h]);
+  for (const h of hits) {
+    const list = groups.get(h.kind);
+    if (list) list.push(h);
+    else groups.set(h.kind, [h]);
+  }
   const rank = (k: SearchKind) => (ORDER.includes(k) ? ORDER.indexOf(k) : ORDER.length);
   return [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b));
 }

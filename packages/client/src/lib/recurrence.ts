@@ -20,23 +20,39 @@ export function defaultRule(timezone: string, today = new Date()): RecurrenceRul
   return { freq: "weekly", interval: 1, byWeekday: [weekdayOfYmd(start)], times: ["09:00"], timezone, start };
 }
 
+const REC_DT_CACHE = new Map<string, Intl.DateTimeFormat>();
+
+function recDt(kind: "dm" | "sd" | "sdy" | "rd" | "rt", locale: string, timeZone = ""): Intl.DateTimeFormat {
+  const key = `${kind}|${locale}|${timeZone}`;
+  let fmt = REC_DT_CACHE.get(key);
+  if (!fmt) {
+    if (REC_DT_CACHE.size >= 64) REC_DT_CACHE.clear();
+    fmt =
+      kind === "dm"
+        ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" })
+        : kind === "sd"
+          ? new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit" })
+          : kind === "sdy"
+            ? new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric" })
+            : kind === "rd"
+              ? new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone })
+              : new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit", timeZone });
+    REC_DT_CACHE.set(key, fmt);
+  }
+  return fmt;
+}
+
 /** "15 de outubro". */
 export const dayMonth = (locale: string, ymd: string) => {
   const [y, m, d] = ymd.split("-").map(Number);
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(
-    new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1),
-  );
+  return recDt("dm", locale).format(new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1));
 };
 
 /** "31/12" (with the year when it isn't this one). */
 const shortDate = (locale: string, ymd: string, now = new Date()) => {
   const [y, m, d] = ymd.split("-").map(Number);
   const date = new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1);
-  return new Intl.DateTimeFormat(locale, {
-    day: "2-digit",
-    month: "2-digit",
-    ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
-  }).format(date);
+  return recDt(date.getFullYear() !== now.getFullYear() ? "sdy" : "sd", locale).format(date);
 };
 
 /** "A cada 2 semanas, seg e qua, às 09:00 (horário de Brasília), até 31/12". */
@@ -106,11 +122,8 @@ export function ruleSentence(
 /** A run in its zone: "seg, 20 out · 09:00" (the form's "Próximas"). */
 export function runLabel(locale: string, iso: string | Date, timeZone: string): string {
   const d = new Date(iso);
-  const date = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone })
-    .format(d)
-    .replace(/\./g, "")
-    .replace(/ de /g, " ");
-  const time = new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit", timeZone }).format(d);
+  const date = recDt("rd", locale, timeZone).format(d).replace(/\./g, "").replace(/ de /g, " ");
+  const time = recDt("rt", locale, timeZone).format(d);
   return `${date} · ${time}`;
 }
 
@@ -194,15 +207,11 @@ export function upcomingRuns(rule: RecurrenceRule, described?: string[], now = n
 export function runClocks(locale: string, runs: string[], zone: string | undefined, localZone: string) {
   const key = (name: string) => (name === "Etc/UTC" ? "UTC" : name);
   if (!zone || !runs.length || key(zone) === key(localZone)) return null;
-  const clock = (timeZone: string) =>
-    new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit", timeZone });
-  const own = clock(zone);
-  const local = clock(localZone);
+  const own = recDt("rt", locale, zone);
+  const local = recDt("rt", locale, localZone);
   if (own.resolvedOptions().timeZone === local.resolvedOptions().timeZone) return null;
-  const date = (timeZone: string) =>
-    new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone });
-  const there = date(zone);
-  const here = date(localZone);
+  const there = recDt("rd", locale, zone);
+  const here = recDt("rd", locale, localZone);
   const short = (day: string) => day.replace(/\./g, "").replace(/ de /g, " ");
   return {
     zone: timezoneName(zone, locale),

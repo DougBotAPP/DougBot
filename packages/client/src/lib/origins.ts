@@ -61,26 +61,31 @@ export function useFacts(message: Message) {
 
 export function factParts(text: string, claims: Claim[]) {
   const parts: { start: number; text: string; fact?: PickedFact }[] = [];
-  const facts = new Map(claims.map((c) => [c.text, c.origin]));
+  const facts = new Map<string, Origin>();
+  const placedClaims: { text: string; start: number; end: number; origin: Origin }[] = [];
   const candidates = [...valueSpans(text)].slice(0, 40).map((m) => ({ start: m.index, text: m[0] }));
   for (const c of claims) {
+    facts.set(c.text, c.origin);
     const start = text.indexOf(c.text);
-    if (start >= 0 && !/\d/.test(c.text)) candidates.push({ start, text: c.text });
+    if (start < 0) continue;
+    placedClaims.push({ text: c.text, start, end: start + c.text.length, origin: c.origin });
+    if (!/\d/.test(c.text)) candidates.push({ start, text: c.text });
   }
   candidates.sort((a, b) => a.start - b.start || b.text.length - a.text.length);
   let pos = 0;
   for (const { start, text: word } of candidates) {
     if (start < pos) continue;
     if (start > pos) parts.push({ start: pos, text: text.slice(pos, start) });
-    const sentence = claims.find(
-      (c) =>
-        c.text !== word &&
-        text.includes(c.text) &&
-        c.text.includes(word) &&
-        start >= text.indexOf(c.text) &&
-        start < text.indexOf(c.text) + c.text.length,
-    );
-    parts.push({ start, text: word, fact: { text: word, origin: facts.get(word) ?? sentence?.origin } });
+    let origin = facts.get(word);
+    if (origin === undefined) {
+      for (const c of placedClaims) {
+        if (c.text !== word && start >= c.start && start < c.end && c.text.includes(word)) {
+          origin = c.origin;
+          break;
+        }
+      }
+    }
+    parts.push({ start, text: word, fact: { text: word, origin } });
     pos = start + word.length;
   }
   if (pos < text.length) parts.push({ start: pos, text: text.slice(pos) });

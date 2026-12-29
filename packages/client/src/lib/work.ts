@@ -301,8 +301,12 @@ export function workFromSteps(steps: RunStep[], run?: Pick<Run, "createdAt" | "f
         : {}),
     };
     items.push(item);
-    if (check?.request)
-      waiting.set(check.request, [...(waiting.get(check.request) ?? []), { item, since: time(s.createdAt) }]);
+    if (check?.request) {
+      const list = waiting.get(check.request);
+      const entry = { item, since: time(s.createdAt) };
+      if (list) list.push(entry);
+      else waiting.set(check.request, [entry]);
+    }
   }
   const first = steps[0];
   const last = steps[steps.length - 1];

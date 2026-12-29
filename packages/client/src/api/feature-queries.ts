@@ -1307,7 +1307,10 @@ export function useSkillUsage(orgId: string, enabled: boolean) {
     if (!agent) return;
     for (const s of q.data ?? []) {
       if (!s.enabled) continue;
-      usage.set(s.id, [...(usage.get(s.id) ?? []), { id: agent.id, name: agent.name }]);
+      const list = usage.get(s.id);
+      const entry = { id: agent.id, name: agent.name };
+      if (list) list.push(entry);
+      else usage.set(s.id, [entry]);
     }
   });
   return usage;

@@ -150,7 +150,11 @@ function fromPackage(pkg: Record<string, unknown>, d: Draft) {
         }),
     });
     if (obj(appearance.avatar).data) d.left("picture", name);
-    for (const c of list(raw.connections).map(str)) connectionUsers.set(c, [...(connectionUsers.get(c) ?? []), key]);
+    for (const c of list(raw.connections).map(str)) {
+      const users = connectionUsers.get(c);
+      if (users) users.push(key);
+      else connectionUsers.set(c, [key]);
+    }
     for (const [path, text] of Object.entries(obj(obj(raw.seed).memory))) {
       d.note({ key: `${key}/${path}`, agent: key, kind: "note", content: str(text) });
     }

@@ -3,7 +3,7 @@ import { keys } from "@dougbot/client/boot";
 import { isPreviewImage } from "@dougbot/client/lib/files";
 import { filePath } from "@dougbot/client/lib/message-links";
 import { useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback } from "react";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import {
@@ -44,5 +44,8 @@ export function ImageSet({ refs, children }: { refs: ArtifactRef[]; children: Re
 export function useAuthorName() {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  return (a: ArtifactAuthor) => dir.authorName({ type: a.type, id: a.id } as Parameters<typeof dir.authorName>[0]);
+  return useCallback(
+    (a: ArtifactAuthor) => dir.authorName({ type: a.type, id: a.id } as Parameters<typeof dir.authorName>[0]),
+    [dir],
+  );
 }

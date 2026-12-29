@@ -989,16 +989,20 @@ canvas.ac-computer {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-brain-icon--working .ac-brain-cc {
-    stroke-dasharray: 1;
-    animation: ac-brain-write 1.8s linear infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ac-brain-write 1.8s ease-in-out infinite;
   }
 }
 @keyframes ac-brain-write {
-  from {
-    stroke-dashoffset: 1;
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.96);
   }
-  to {
-    stroke-dashoffset: 0;
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
   }
 }
 

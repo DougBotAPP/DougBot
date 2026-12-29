@@ -1,4 +1,4 @@
-import type { VaultItem, VaultItemKind, VaultScope } from "@dougbot/client";
+import type { Agent, VaultItem, VaultItemKind, VaultScope } from "@dougbot/client";
 import { useVault } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -15,12 +15,13 @@ import {
   Select,
   Toolbar,
 } from "@dougbot/ui";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { useWindowRange } from "@/hooks/useWindowRange";
 import { hostOf, matchesQuery, sortItems } from "./lib";
 import { AgentFaces } from "./VaultAccess";
 import { VaultConnections } from "./VaultConnections";
@@ -71,24 +72,32 @@ function Subtitle({ item }: { item: VaultItem }) {
   );
 }
 
-/** Who may use it, short: every agent, one by name, or how many. */
-function useAgentsShort() {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  return (item: VaultItem) => {
-    if (item.access.allAgents) return t("vault.access.allAgents");
-    const names = item.access.agentIds.map((id) => dir.agentById.get(id)?.name).filter(Boolean);
-    if (names.length === 0) return null;
-    return names.length === 1 ? (names[0] as string) : t("vault.row.agents", { count: names.length });
-  };
-}
-
-function VaultRow({ item, onOpen }: { item: VaultItem; onOpen: () => void }) {
+const VaultRow = memo(function VaultRow({
+  item,
+  agentById,
+  onOpen,
+}: {
+  item: VaultItem;
+  agentById: ReadonlyMap<string, Agent>;
+  onOpen: (id: string) => void;
+}) {
   const { t, i18n } = useTranslation();
-  const agents = useAgentsShort()(item);
+  let agents: string | null;
+  if (item.access.allAgents) {
+    agents = t("vault.access.allAgents");
+  } else {
+    let first: string | undefined;
+    let count = 0;
+    for (const id of item.access.agentIds) {
+      const name = agentById.get(id)?.name;
+      if (!name) continue;
+      if (count === 0) first = name;
+      count++;
+    }
+    agents = count === 0 ? null : count === 1 ? (first as string) : t("vault.row.agents", { count });
+  }
   return (
-    <button type="button" className="ac-list__row vlt-row" onClick={onOpen}>
+    <button type="button" className="ac-list__row vlt-row" onClick={() => onOpen(item.id)}>
       <VaultTile kind={item.kind} />
       <span className="vlt-row__text">
         <span className="vlt-row__name">
@@ -100,7 +109,7 @@ function VaultRow({ item, onOpen }: { item: VaultItem; onOpen: () => void }) {
       <span className="vlt-row__who">
         {agents ? (
           <>
-            <AgentFaces access={item.access} />
+            <AgentFaces access={item.access} agentById={agentById} />
             <span>{agents}</span>
           </>
         ) : (
@@ -115,12 +124,41 @@ function VaultRow({ item, onOpen }: { item: VaultItem; onOpen: () => void }) {
       <Icon name="chevronRight" size={16} className="vlt-row__chev" />
     </button>
   );
+});
+
+function VaultRowsList({
+  items,
+  label,
+  agentById,
+  onOpen,
+}: {
+  items: readonly VaultItem[];
+  label: string;
+  agentById: ReadonlyMap<string, Agent>;
+  onOpen: (id: string) => void;
+}) {
+  const win = useWindowRange<HTMLDivElement>({ count: items.length, rowHeight: 64 });
+  const visible = win.windowed ? items.slice(win.start, win.end) : items;
+  return (
+    <div ref={win.ref}>
+      <List
+        className="vlt-list"
+        aria-label={label}
+        style={win.windowed ? { paddingTop: win.topPad, paddingBottom: win.bottomPad } : undefined}
+      >
+        {visible.map((item) => (
+          <VaultRow key={item.id} item={item} agentById={agentById} onOpen={onOpen} />
+        ))}
+      </List>
+    </div>
+  );
 }
 
 export function VaultSection() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const vault = useVault(org.id);
+  const dir = useDirectory(org.id);
   const look = useRightHandLook();
   const [tab, setTab] = useState<Tab | null>(null);
   const [query, setQuery] = useState("");
@@ -128,9 +166,9 @@ export function VaultSection() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<null | "new" | "import" | "env">(null);
   const data = vault.data;
-  const items = data?.items ?? [];
-  const team = items.filter((i) => i.scope === "team");
-  const personal = items.filter((i) => i.scope === "personal");
+  const items = useMemo(() => data?.items ?? [], [data?.items]);
+  const team = useMemo(() => items.filter((i) => i.scope === "team"), [items]);
+  const personal = useMemo(() => items.filter((i) => i.scope === "personal"), [items]);
   // Opens where there is something for this person: the team's, unless they have none to see and can't add one.
   const current: Tab = tab ?? (data && !data.canManageTeam && team.length === 0 ? "personal" : "team");
   const scope: VaultScope = current === "personal" ? "personal" : "team";
@@ -138,13 +176,17 @@ export function VaultSection() {
   // The team's items are the shared ones in a personal workspace (ADR 0159): the same items, its own word.
   const teamTab = t(modeKey(org, "vault.tab.team"));
   const inTab = current === "personal" ? personal : team;
-  const shown = sortItems(
-    inTab.filter((i) => (kind === "all" || i.kind === kind) && matchesQuery(i, query)),
-    i18n.language,
+  const shown = useMemo(
+    () =>
+      sortItems(
+        inTab.filter((i) => (kind === "all" || i.kind === kind) && matchesQuery(i, query)),
+        i18n.language,
+      ),
+    [inTab, kind, query, i18n.language],
   );
   const filtered = query.trim() !== "" || kind !== "all";
   // The kind filter only where it can narrow something: a view that holds more than one kind.
-  const kinds = new Set(inTab.map((i) => i.kind)).size;
+  const kinds = useMemo(() => new Set(inTab.map((i) => i.kind)).size, [inTab]);
   const open = (which: "new" | "import" | "env") => () => setDialog(which);
   const addsInList =
     !!data && current !== "connections" && inTab.length === 0 && (current === "personal" || canManageTeam);
@@ -158,11 +200,12 @@ export function VaultSection() {
   const list = () => {
     if (shown.length > 0)
       return (
-        <List className="vlt-list" aria-label={scope === "team" ? teamTab : t("vault.tab.personal")}>
-          {shown.map((item) => (
-            <VaultRow key={item.id} item={item} onOpen={() => setOpenId(item.id)} />
-          ))}
-        </List>
+        <VaultRowsList
+          items={shown}
+          label={scope === "team" ? teamTab : t("vault.tab.personal")}
+          agentById={dir.agentById}
+          onOpen={setOpenId}
+        />
       );
     if (filtered)
       return (

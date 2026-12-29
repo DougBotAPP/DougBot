@@ -676,8 +676,8 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 
 .frun-launch__fill {
   stroke: var(--agent);
-  stroke-dasharray: 1 1;
-  stroke-dashoffset: 1;
+  transform-box: fill-box;
+  transform-origin: left center;
   animation: frun-scribble 1.6s var(--out) infinite;
 }
 
@@ -747,8 +747,17 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 }
 
 @keyframes frun-scribble {
-  to {
-    stroke-dashoffset: 0;
+  0% {
+    opacity: 0.35;
+    transform: scaleX(0.15);
+  }
+  65% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0.35;
+    transform: scaleX(0.15);
   }
 }
 
@@ -822,7 +831,8 @@ html:not([data-pointer]) .frun__pick:focus-visible {
   }
 
   .frun-launch__fill {
-    stroke-dashoffset: 0.4;
+    opacity: 0.7;
+    transform: scaleX(0.6);
   }
 
   .frun__card,

@@ -110,7 +110,11 @@ export function memorySky(
   const known = new Map(agents.map((a) => [a.id, a]));
   const shown = skyMemories(memories, new Set(known.keys()));
   const byAgent = new Map<string, Memory[]>();
-  for (const m of shown) byAgent.set(m.agentId, [...(byAgent.get(m.agentId) ?? []), m]);
+  for (const m of shown) {
+    const list = byAgent.get(m.agentId);
+    if (list) list.push(m);
+    else byAgent.set(m.agentId, [m]);
+  }
   // The agent with the most memories first: it takes the top of the ellipse.
   const order = [...byAgent.keys()].sort(
     (a, b) => (byAgent.get(b)?.length ?? 0) - (byAgent.get(a)?.length ?? 0) || a.localeCompare(b),
