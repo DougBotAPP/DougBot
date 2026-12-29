@@ -1,3 +1,4 @@
+import type { PubSub } from "@dougbot/adapters";
 import {
   and,
   type Database,
@@ -46,6 +47,56 @@ import { holdOf, hopLimitReached, pauseStretch, personAskedLately, stretchOf, st
 import { sharesWorkings } from "./workings";
 
 const { agentConsultations, agents, agentWorks, channelMembers, channels, agentRuns, messages, outbox } = schema;
+
+/** Pub/sub topic that wakes every replica's outbox worker (must match `WAKE_TOPIC` in `apps/server/src/workers.ts`). */
+export const OUTBOX_WAKE_TOPIC = "system:outbox-wake";
+
+const OUTBOX_WAKE_COALESCE_MS = 15;
+const outboxWakeState = new WeakMap<
+  PubSub,
+  { lastAt: number; timer: ReturnType<typeof setTimeout> | null; pendingFrom?: string }
+>();
+
+/**
+ * Wakes local and peer outbox workers right after committing an interactive job (`ask_agent`, `tell_agent`,
+ * `message.posted`, `deliverParked`, etc.) so follow-up runs never sleep 500ms-5s waiting for the next poll tick.
+ * Leading-edge fires immediately; rapid bursts coalesce into at most one trailing publish per `coalesceMs`.
+ */
+export function wakeOutboxWorkers(
+  pubsub: PubSub | null | undefined,
+  options: { from?: string; coalesceMs?: number } = {},
+): void {
+  if (!pubsub) return;
+  const coalesceMs = options.coalesceMs ?? OUTBOX_WAKE_COALESCE_MS;
+  const now = Date.now();
+  let state = outboxWakeState.get(pubsub);
+  if (!state) {
+    state = { lastAt: 0, timer: null };
+    outboxWakeState.set(pubsub, state);
+  }
+  const emit = (from?: string) => {
+    state.lastAt = Date.now();
+    void pubsub.publish(OUTBOX_WAKE_TOPIC, from ? { type: "wake", from } : { type: "wake" }).catch(() => {});
+  };
+  if (coalesceMs <= 0 || now - state.lastAt >= coalesceMs) {
+    if (state.timer) {
+      clearTimeout(state.timer);
+      state.timer = null;
+    }
+    emit(options.from);
+    return;
+  }
+  state.pendingFrom = options.from;
+  if (state.timer) return;
+  const delay = Math.max(1, coalesceMs - (now - state.lastAt));
+  state.timer = setTimeout(() => {
+    state.timer = null;
+    const from = state.pendingFrom;
+    state.pendingFrom = undefined;
+    emit(from);
+  }, delay);
+  state.timer.unref?.();
+}
 
 /** The outbox job that looks again at an agent's wake waiting outside any run (`StartRunOptions.park`). */
 export const INBOX_JOB = "agent_inbox.deliver";

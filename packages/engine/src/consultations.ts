@@ -31,7 +31,7 @@ import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "./cache"
 import { canceledBy, stopRun } from "./cancel";
 import { briefFields, consultationBrief, detailHint, handoffPage } from "./consultation-brief";
 import { publishDelivery } from "./delivery";
-import { INBOX_JOB, mayWakeConsultation, startOrJoinRun, takeConsultation } from "./dispatch";
+import { INBOX_JOB, mayWakeConsultation, startOrJoinRun, takeConsultation, wakeOutboxWorkers } from "./dispatch";
 import { isAgentOnlyDm, openAgentDm, openNoteDm } from "./dms";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
@@ -421,6 +421,7 @@ export function createAskAgentToolSource(
       if (created === "budget")
         return refuse("This run already consulted a teammate. Finish without further optional advice.");
       markOrgResource(ctx.orgId, "consultations");
+      wakeOutboxWorkers(deps.pubsub);
       await publishConsultEvent(db, deps.pubsub, ctx.orgId, ctx.runId, {
         type: "agent.consulting",
         channelId: ctx.channelId,
@@ -685,6 +686,7 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
           };
         }
       }
+      if (!waitsForRoom) wakeOutboxWorkers(deps.pubsub);
       await publishConsultEvent(db, deps.pubsub, ctx.orgId, ctx.runId, {
         type: "agent.consulting",
         channelId: ctx.channelId,

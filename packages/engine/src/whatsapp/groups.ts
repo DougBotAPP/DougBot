@@ -2,7 +2,7 @@ import { bareJid, isGroupJid, jidPhone, type WhatsAppGroupInfo } from "@dougbot/
 import { and, type Database, desc, eq, inArray, isNotNull, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
-import { caches } from "../cache";
+import { caches, cachesEnabled, hasOrgResource, markOrgResource } from "../cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishChannelsChanged } from "../events";
 import { getGuardrailsConfig, type WorkspaceGuardrailsConfig } from "../guardrails";
@@ -94,8 +94,63 @@ export async function groupConfigOf(db: Database, chatId: string): Promise<Whats
   return row ?? null;
 }
 
+const GROUP_CONFIG_CHANNEL_TTL_MS = 30_000;
+const GROUP_CONFIG_CHANNEL_MAX = 1_024;
+const groupConfigChannelCache = new WeakMap<
+  object,
+  Map<string, { value: WhatsAppGroupConfigRow | null; at: number }>
+>();
+
+function invalidateGroupConfigChannelCache(db: Database, orgId: string, channelId?: string | null) {
+  markOrgResource(orgId, "whatsappGroupConfigs");
+  const map = groupConfigChannelCache.get(db as unknown as object);
+  if (!map) return;
+  if (channelId) {
+    map.delete(`${orgId}:${channelId}`);
+    return;
+  }
+  const prefix = `${orgId}:`;
+  for (const key of map.keys()) {
+    if (key.startsWith(prefix)) map.delete(key);
+  }
+}
+
 /** The group whose autopilot runs in this channel, when one does. */
 export async function groupConfigOfChannel(db: Database, orgId: string, channelId: string) {
+  const cachedOn = cachesEnabled() && !("rollback" in db);
+  if (cachedOn) {
+    const hasAny = await hasOrgResource(orgId, "whatsappGroupConfigs", async () => {
+      const [exists] = await db
+        .select({ id: schema.whatsappGroupConfigs.id })
+        .from(schema.whatsappGroupConfigs)
+        .where(eq(schema.whatsappGroupConfigs.orgId, orgId))
+        .limit(1);
+      return Boolean(exists);
+    });
+    if (!hasAny) return null;
+    let map = groupConfigChannelCache.get(db as unknown as object);
+    if (!map) {
+      map = new Map();
+      groupConfigChannelCache.set(db as unknown as object, map);
+    }
+    const key = `${orgId}:${channelId}`;
+    const hit = map.get(key);
+    if (hit && Date.now() - hit.at < GROUP_CONFIG_CHANNEL_TTL_MS) return hit.value;
+    const [row] = await db
+      .select()
+      .from(schema.whatsappGroupConfigs)
+      .where(
+        and(eq(schema.whatsappGroupConfigs.orgId, orgId), eq(schema.whatsappGroupConfigs.linkedChannelId, channelId)),
+      );
+    const value = row ?? null;
+    map.delete(key);
+    map.set(key, { value, at: Date.now() });
+    if (map.size > GROUP_CONFIG_CHANNEL_MAX) {
+      const oldest = map.keys().next().value;
+      if (oldest !== undefined) map.delete(oldest);
+    }
+    return value;
+  }
   const [row] = await db
     .select()
     .from(schema.whatsappGroupConfigs)
@@ -374,6 +429,7 @@ export async function setWhatsAppGroupConfig(
     .onConflictDoUpdate({ target: schema.whatsappGroupConfigs.chatId, set })
     .returning();
   if (!row) throw new Error("group config not stored");
+  invalidateGroupConfigChannelCache(deps.db, orgId, row.linkedChannelId ?? before?.linkedChannelId);
   let config = row;
   if (config.autopilotMode === "autopilot") {
     const agentId = groupAnswerer(config, account);
@@ -483,6 +539,7 @@ export async function ensureGroupChannel(
     .update(schema.whatsappGroupConfigs)
     .set({ linkedChannelId: channelId })
     .where(eq(schema.whatsappGroupConfigs.id, config.id));
+  invalidateGroupConfigChannelCache(db, orgId, channelId);
   await publishChannelsChanged(deps.pubsub, orgId);
   return channelId;
 }
