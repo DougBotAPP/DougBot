@@ -1,4 +1,4 @@
-import { and, count, type Database, desc, eq, inArray, schema } from "@dougbot/db";
+import { and, count, type Database, desc, eq, inArray, schema, sql } from "@dougbot/db";
 import { openOrg } from "../standing";
 import { catalogForLocale } from "./catalog";
 import { feedItemKey } from "./feed";
@@ -38,80 +38,244 @@ export interface PublicMarketplaceCard {
  */
 export type PublicMarketplaceItem = Omit<SharedMarketplaceItem, "shareId"> & { id: string; shareId: string | null };
 
-type Full = Omit<PublicMarketplaceItem, "preview">;
+/** SQL predicate matching `itemPartsOf`'s `isBotPayload` / `isSkillPayload` check without shipping payload TOAST. */
+const validPayloadSql = (
+  kindCol: typeof marketplaceListings.kind | typeof marketplaceFeedRemote.kind,
+  payloadCol: typeof marketplaceListings.payload | typeof marketplaceFeedRemote.payload,
+) =>
+  sql<boolean>`((${kindCol} = 'bot' and ${payloadCol} ? 'handle' and ${payloadCol} ? 'instructions')
+    or (${kindCol} = 'skill' and ${payloadCol} ? 'slug' and ${payloadCol} ? 'body' and not (${payloadCol} ? 'handle')))`;
 
-/** Every public item in full, in the Marketplace's order: built-in bots, then skills, then the rest by use. */
-async function publicItems(db: Database, locale?: string | null): Promise<Full[]> {
+/** The public grid: every item, without its instructions or body (extracted in SQL to skip payload TOAST). */
+export async function publicMarketplaceCatalog(
+  db: Database,
+  locale?: string | null,
+): Promise<{ items: PublicMarketplaceCard[] }> {
   const curated = catalogForLocale(locale);
   const [listings, feedItems] = await Promise.all([
     db
-      .select({ listing: marketplaceListings })
+      .select({
+        id: marketplaceListings.id,
+        kind: marketplaceListings.kind,
+        name: marketplaceListings.name,
+        summary: marketplaceListings.summary,
+        category: marketplaceListings.category,
+        tags: marketplaceListings.tags,
+        authorName: marketplaceListings.authorName,
+        installCount: marketplaceListings.installCount,
+        feedItemId: sql<string | null>`${marketplaceListings.feedSubmission}->>'itemId'`,
+        validPayload: validPayloadSql(marketplaceListings.kind, marketplaceListings.payload),
+        botHandle: sql<
+          string | null
+        >`case when ${marketplaceListings.kind} = 'bot' then ${marketplaceListings.payload}->>'handle' end`,
+        botRole: sql<
+          string | null
+        >`case when ${marketplaceListings.kind} = 'bot' then ${marketplaceListings.payload}->>'role' end`,
+        botAppearance: sql<MarketplaceAppearance | null>`case when ${marketplaceListings.kind} = 'bot' then ${marketplaceListings.payload}->'appearance' end`,
+      })
       .from(marketplaceListings)
       .innerJoin(organizations, eq(organizations.id, marketplaceListings.orgId))
       .where(and(eq(marketplaceListings.visibility, "public"), openOrg))
       .orderBy(desc(marketplaceListings.installCount), desc(marketplaceListings.createdAt)),
     db
-      .select()
+      .select({
+        id: marketplaceFeedRemote.id,
+        kind: marketplaceFeedRemote.kind,
+        name: marketplaceFeedRemote.name,
+        summary: marketplaceFeedRemote.summary,
+        category: marketplaceFeedRemote.category,
+        tags: marketplaceFeedRemote.tags,
+        authorName: marketplaceFeedRemote.authorName,
+        validPayload: validPayloadSql(marketplaceFeedRemote.kind, marketplaceFeedRemote.payload),
+        botHandle: sql<
+          string | null
+        >`case when ${marketplaceFeedRemote.kind} = 'bot' then ${marketplaceFeedRemote.payload}->>'handle' end`,
+        botRole: sql<
+          string | null
+        >`case when ${marketplaceFeedRemote.kind} = 'bot' then ${marketplaceFeedRemote.payload}->>'role' end`,
+        botAppearance: sql<MarketplaceAppearance | null>`case when ${marketplaceFeedRemote.kind} = 'bot' then ${marketplaceFeedRemote.payload}->'appearance' end`,
+      })
       .from(marketplaceFeedRemote)
       .where(eq(marketplaceFeedRemote.unlisted, false))
       .orderBy(desc(marketplaceFeedRemote.publishedAt)),
   ]);
 
-  const now = new Date().toISOString();
-  const items: Full[] = [
+  const cards: PublicMarketplaceCard[] = [
     ...curated.bots.map(
-      (b): Full => ({
+      (b): PublicMarketplaceCard => ({
         id: b.id,
         kind: "bot",
         name: b.name,
         summary: b.summary,
-        description: b.description,
         category: b.category,
         tags: b.tags,
         authorName: b.authorName,
-        version: 1,
         installCount: 0,
-        updatedAt: now,
-        shareId: null,
         bot: {
           handle: b.handle,
           role: b.role,
-          instructions: b.instructions,
           appearance: (b.appearance as MarketplaceAppearance | null) ?? null,
-          skills: b.skills.map((s) => ({ slug: s.slug, name: s.name, description: s.description })),
-          knowledgeCount: b.knowledge.length,
         },
-        skill: null,
       }),
     ),
     ...curated.skills.map(
-      (s): Full => ({
+      (s): PublicMarketplaceCard => ({
         id: s.id,
         kind: "skill",
         name: s.name,
         summary: s.summary,
-        description: s.description,
         category: s.category,
         tags: s.tags,
         authorName: s.authorName,
-        version: 1,
         installCount: 0,
-        updatedAt: now,
-        shareId: null,
         bot: null,
-        skill: { slug: s.slug, description: s.description, body: s.body },
       }),
     ),
   ];
 
   // A listing of this server's that went to the feed shows once, as the listing.
-  const ownFeedIds = new Set(
-    listings.flatMap(({ listing }) => (listing.feedSubmission?.itemId ? [listing.feedSubmission.itemId] : [])),
-  );
-  for (const { listing } of listings) {
+  const ownFeedIds = new Set(listings.flatMap((l) => (l.feedItemId ? [l.feedItemId] : [])));
+  for (const l of listings) {
+    if (!l.validPayload) continue;
+    cards.push({
+      id: listingItemId(l.id),
+      kind: l.kind,
+      name: l.name,
+      summary: l.summary,
+      category: l.category,
+      tags: l.tags,
+      authorName: l.authorName,
+      installCount: l.installCount,
+      bot:
+        l.kind === "bot"
+          ? { handle: l.botHandle ?? "", role: l.botRole ?? "", appearance: l.botAppearance ?? null }
+          : null,
+    });
+  }
+  for (const f of feedItems) {
+    if (ownFeedIds.has(f.id) || !f.validPayload) continue;
+    cards.push({
+      id: feedItemKey(f.id),
+      kind: f.kind,
+      name: f.name,
+      summary: f.summary,
+      category: f.category,
+      tags: f.tags,
+      authorName: f.authorName,
+      installCount: 0,
+      bot:
+        f.kind === "bot"
+          ? { handle: f.botHandle ?? "", role: f.botRole ?? "", appearance: f.botAppearance ?? null }
+          : null,
+    });
+  }
+
+  const totals =
+    cards.length > 0
+      ? await db
+          .select({ itemKey: marketplaceInstalls.itemKey, total: count() })
+          .from(marketplaceInstalls)
+          .where(
+            inArray(
+              marketplaceInstalls.itemKey,
+              cards.map((c) => c.id),
+            ),
+          )
+          .groupBy(marketplaceInstalls.itemKey)
+      : [];
+  const totalOf = new Map(totals.map((t) => [t.itemKey, Number(t.total)]));
+  return {
+    items: cards.map((c) => ({ ...c, installCount: Math.max(c.installCount, totalOf.get(c.id) ?? 0) })),
+  };
+}
+
+/** An item id the public Marketplace may name: built-in, feed or listing, nothing else. */
+export const PUBLIC_ITEM_ID = /^(builtin-(bot|skill)-[a-z0-9-]{1,80}|(feed|listing)-[0-9a-f-]{36})$/;
+
+/** One item's public page, null when no public item has that id. Direct PK lookup per id kind. */
+export async function publicMarketplaceItem(
+  db: Database,
+  itemId: string,
+  locale?: string | null,
+): Promise<PublicMarketplaceItem | null> {
+  if (!PUBLIC_ITEM_ID.test(itemId)) return null;
+
+  if (itemId.startsWith("builtin-")) {
+    const curated = catalogForLocale(locale);
+    const now = new Date().toISOString();
+    const bot = curated.bots.find((b) => b.id === itemId);
+    const skill = bot ? undefined : curated.skills.find((s) => s.id === itemId);
+    if (!bot && !skill) return null;
+    const [installs] = await db
+      .select({ total: count() })
+      .from(marketplaceInstalls)
+      .where(eq(marketplaceInstalls.itemKey, itemId));
+    const installCount = Number(installs?.total ?? 0);
+    if (bot) {
+      return {
+        id: bot.id,
+        kind: "bot",
+        name: bot.name,
+        summary: bot.summary,
+        description: bot.description,
+        category: bot.category,
+        tags: bot.tags,
+        authorName: bot.authorName,
+        version: 1,
+        installCount,
+        updatedAt: now,
+        shareId: null,
+        bot: {
+          handle: bot.handle,
+          role: bot.role,
+          instructions: bot.instructions,
+          appearance: (bot.appearance as MarketplaceAppearance | null) ?? null,
+          skills: bot.skills.map((s) => ({ slug: s.slug, name: s.name, description: s.description })),
+          knowledgeCount: bot.knowledge.length,
+        },
+        skill: null,
+        preview: false,
+      };
+    }
+    const s = skill as NonNullable<typeof skill>;
+    return {
+      id: s.id,
+      kind: "skill",
+      name: s.name,
+      summary: s.summary,
+      description: s.description,
+      category: s.category,
+      tags: s.tags,
+      authorName: s.authorName,
+      version: 1,
+      installCount,
+      updatedAt: now,
+      shareId: null,
+      bot: null,
+      skill: { slug: s.slug, description: s.description, body: s.body },
+      preview: false,
+    };
+  }
+
+  const isListing = itemId.startsWith("listing-");
+  const uuid = itemId.slice(isListing ? "listing-".length : "feed-".length);
+  if (!UUID_RE.test(uuid)) return null;
+
+  if (isListing) {
+    const [[row], [installs]] = await Promise.all([
+      db
+        .select({ listing: marketplaceListings })
+        .from(marketplaceListings)
+        .innerJoin(organizations, eq(organizations.id, marketplaceListings.orgId))
+        .where(and(eq(marketplaceListings.id, uuid), eq(marketplaceListings.visibility, "public"), openOrg))
+        .limit(1),
+      db.select({ total: count() }).from(marketplaceInstalls).where(eq(marketplaceInstalls.itemKey, itemId)),
+    ]);
+    if (!row) return null;
+    const { listing } = row;
     const parts = itemPartsOf(listing.kind, listing.payload);
-    if (!parts) continue;
-    items.push({
+    if (!parts) return null;
+    return {
       id: listingItemId(listing.id),
       kind: listing.kind,
       name: listing.name,
@@ -121,84 +285,52 @@ async function publicItems(db: Database, locale?: string | null): Promise<Full[]
       tags: listing.tags,
       authorName: listing.authorName,
       version: listing.version,
-      installCount: listing.installCount,
+      installCount: Math.max(listing.installCount, Number(installs?.total ?? 0)),
       updatedAt: listing.updatedAt.toISOString(),
       shareId: listing.shareId,
       ...parts,
-    });
-  }
-  for (const f of feedItems) {
-    if (ownFeedIds.has(f.id)) continue;
-    const parts = itemPartsOf(f.kind, f.payload);
-    if (!parts) continue;
-    items.push({
-      id: feedItemKey(f.id),
-      kind: f.kind,
-      name: f.name,
-      summary: f.summary,
-      description: f.description,
-      category: f.category,
-      tags: f.tags,
-      authorName: f.authorName,
-      version: f.version,
-      installCount: 0,
-      updatedAt: f.publishedAt.toISOString(),
-      shareId: null,
-      ...parts,
-    });
+      preview: false,
+    };
   }
 
-  const totals =
-    items.length > 0
-      ? await db
-          .select({ itemKey: marketplaceInstalls.itemKey, total: count() })
-          .from(marketplaceInstalls)
-          .where(
-            inArray(
-              marketplaceInstalls.itemKey,
-              items.map((i) => i.id),
-            ),
-          )
-          .groupBy(marketplaceInstalls.itemKey)
-      : [];
-  const totalOf = new Map(totals.map((t) => [t.itemKey, Number(t.total)]));
-  return items.map((i) => ({ ...i, installCount: Math.max(i.installCount, totalOf.get(i.id) ?? 0) }));
-}
-
-/** The public grid: every item, without its instructions or body. */
-export async function publicMarketplaceCatalog(
-  db: Database,
-  locale?: string | null,
-): Promise<{ items: PublicMarketplaceCard[] }> {
-  const items = await publicItems(db, locale);
+  // Feed item: excluded when one of this server's own public listings already represents it.
+  const [[feed], [ownListing], [installs]] = await Promise.all([
+    db
+      .select()
+      .from(marketplaceFeedRemote)
+      .where(and(eq(marketplaceFeedRemote.id, uuid), eq(marketplaceFeedRemote.unlisted, false)))
+      .limit(1),
+    db
+      .select({ id: marketplaceListings.id })
+      .from(marketplaceListings)
+      .innerJoin(organizations, eq(organizations.id, marketplaceListings.orgId))
+      .where(
+        and(
+          eq(marketplaceListings.visibility, "public"),
+          openOrg,
+          sql`${marketplaceListings.feedSubmission}->>'itemId' = ${uuid}`,
+        ),
+      )
+      .limit(1),
+    db.select({ total: count() }).from(marketplaceInstalls).where(eq(marketplaceInstalls.itemKey, itemId)),
+  ]);
+  if (!feed || ownListing) return null;
+  const parts = itemPartsOf(feed.kind, feed.payload);
+  if (!parts) return null;
   return {
-    items: items.map((i) => ({
-      id: i.id,
-      kind: i.kind,
-      name: i.name,
-      summary: i.summary,
-      category: i.category,
-      tags: i.tags,
-      authorName: i.authorName,
-      installCount: i.installCount,
-      bot: i.bot ? { handle: i.bot.handle, role: i.bot.role, appearance: i.bot.appearance } : null,
-    })),
+    id: feedItemKey(feed.id),
+    kind: feed.kind,
+    name: feed.name,
+    summary: feed.summary,
+    description: feed.description,
+    category: feed.category,
+    tags: feed.tags,
+    authorName: feed.authorName,
+    version: feed.version,
+    installCount: Number(installs?.total ?? 0),
+    updatedAt: feed.publishedAt.toISOString(),
+    shareId: null,
+    ...parts,
+    preview: false,
   };
-}
-
-/** An item id the public Marketplace may name: built-in, feed or listing, nothing else. */
-export const PUBLIC_ITEM_ID = /^(builtin-(bot|skill)-[a-z0-9-]{1,80}|(feed|listing)-[0-9a-f-]{36})$/;
-
-/** One item's public page, null when no public item has that id. */
-export async function publicMarketplaceItem(
-  db: Database,
-  itemId: string,
-  locale?: string | null,
-): Promise<PublicMarketplaceItem | null> {
-  if (!PUBLIC_ITEM_ID.test(itemId)) return null;
-  const uuid = itemId.replace(/^(feed|listing)-/, "");
-  if (!itemId.startsWith("builtin-") && !UUID_RE.test(uuid)) return null;
-  const items = await publicItems(db, locale);
-  const found = items.find((i) => i.id === itemId);
-  return found ? { ...found, preview: false } : null;
 }

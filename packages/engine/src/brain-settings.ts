@@ -9,6 +9,7 @@ import {
   CURSOR_PROTOCOL,
   DEVIN_PROTOCOL,
   GROK_PROTOCOL,
+  isAccountKind,
   isBrainEffort,
   isBrainSpeed,
   OPENCODE_ACP_PROTOCOL,
@@ -52,6 +53,7 @@ import {
   DEVIN_CLI_MODELS,
   GROK_BUILD_MODELS,
   isPlanModelId,
+  NEXT_ACCOUNT_KINDS,
   OPENCODE_FREE_MODELS,
   planModel,
   planModelById,
@@ -67,6 +69,7 @@ import {
   normalizeAccountPolicy,
   normalizeAgentBrainChain,
   type RoutineBrainSetting,
+  readAccountPolicy,
   readAgentBrainChain,
   routineBrainOf,
 } from "./account-policy";
@@ -113,6 +116,7 @@ import {
   publishAccountsChanged,
   releaseAgents,
   sameLogins,
+  servesOf,
   sharesSignIns,
 } from "./machine-accounts";
 import {
@@ -3039,28 +3043,111 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
     .from(schema.machines)
     .where(and(eq(schema.machines.orgId, orgId), isNull(schema.machines.deletedAt)))
     .orderBy(schema.machines.createdAt);
-  const [accounts, ownRows] = await Promise.all([
-    Promise.all(
-      rows.map(async (m) =>
-        (await listMachineAccounts(deps, orgId, m.id, userId))
-          .filter((a) => a.mine)
-          .map((a) => ({ ...a, machineId: m.id, computer: m.name })),
+  if (rows.length === 0) return { accounts: [], computers: [] };
+
+  const machineIds = rows.map((m) => m.id);
+  // Batch all listed accounts owned by `userId` across org machines in 1 query; reuse `claude_code` rows for `ownRows`.
+  const accountRows = await deps.db
+    .select({ account: schema.machineAccounts, ownerName: schema.users.name })
+    .from(schema.machineAccounts)
+    .leftJoin(schema.users, eq(schema.users.id, schema.machineAccounts.createdBy))
+    .where(
+      and(
+        eq(schema.machineAccounts.orgId, orgId),
+        inArray(schema.machineAccounts.machineId, machineIds),
+        eq(schema.machineAccounts.createdBy, userId),
+        inArray(schema.machineAccounts.status, LISTED_ACCOUNT_STATUSES),
       ),
-    ),
-    // The caller's Claude accounts, to tell whether their computer's own sign-in is one of them.
-    deps.db
-      .select()
-      .from(schema.machineAccounts)
-      .where(
-        and(
-          eq(schema.machineAccounts.orgId, orgId),
-          eq(schema.machineAccounts.createdBy, userId),
-          eq(schema.machineAccounts.kind, "claude_code"),
-        ),
-      ),
-  ]);
+    )
+    .orderBy(schema.machineAccounts.createdAt, schema.machineAccounts.id);
+
+  const accountIds = accountRows.map((r) => r.account.id);
+  const [using, people] = accountIds.length
+    ? await Promise.all([
+        deps.db
+          .select({ id: schema.agents.id, name: schema.agents.name, accountId: schema.agents.brainAccountId })
+          .from(schema.agents)
+          .where(
+            and(
+              eq(schema.agents.orgId, orgId),
+              inArray(schema.agents.brainAccountId, accountIds),
+              isNull(schema.agents.archivedAt),
+            ),
+          )
+          .orderBy(schema.agents.name),
+        deps.db
+          .select({
+            id: schema.agents.id,
+            name: schema.agents.name,
+            accountId: schema.rightHandBrains.brainAccountId,
+          })
+          .from(schema.rightHandBrains)
+          .innerJoin(
+            schema.agents,
+            and(eq(schema.agents.orgId, schema.rightHandBrains.orgId), isNotNull(schema.agents.builtin)),
+          )
+          .where(
+            and(eq(schema.rightHandBrains.orgId, orgId), inArray(schema.rightHandBrains.brainAccountId, accountIds)),
+          ),
+      ])
+    : [[], []];
+
+  const usersByAccount = new Map<string, { id: string; name: string }[]>();
+  for (const row of [...using, ...people]) {
+    if (!row.accountId) continue;
+    const list = usersByAccount.get(row.accountId) ?? [];
+    if (!list.some((a) => a.id === row.id)) list.push({ id: row.id, name: row.name });
+    usersByAccount.set(row.accountId, list);
+  }
+
+  const byMachine = new Map<string, (MachineAccountView & { machineId: string; computer: string })[]>();
+  const machineNameById = new Map(rows.map((m) => [m.id, m.name]));
+  const ownRows: (typeof schema.machineAccounts.$inferSelect)[] = [];
+  for (const { account, ownerName } of accountRows) {
+    if (account.kind === "claude_code") ownRows.push(account);
+    const on = usersByAccount.get(account.id) ?? [];
+    const role = accountRoleOf(account.accountRole);
+    const view: MachineAccountView & { machineId: string; computer: string } = {
+      id: account.id,
+      kind: isAccountKind(account.kind) ? account.kind : "claude_code",
+      label: account.label,
+      email: account.email,
+      plan: account.plan,
+      status: account.status === "active" ? "active" : "signed_out",
+      statusKnown: !account.statusUnknown,
+      ownerId: account.createdBy,
+      ownerName,
+      mine: true,
+      usedBy: on.map((a) => a.name),
+      usedByIds: on.map((a) => a.id),
+      usage: account.usage ?? null,
+      provider: account.provider,
+      keyHint: account.keyHint,
+      shared: account.shared,
+      providerOrgId: account.providerOrgId,
+      serves: servesOf(account.serves),
+      useOrder: account.useOrder,
+      standInEffort: isBrainEffort(account.standInEffort) ? account.standInEffort : null,
+      standInModel: account.standInModel ?? null,
+      accountRole: role,
+      policy: readAccountPolicy(account.policy),
+      movable:
+        (NEXT_ACCOUNT_KINDS as readonly string[]).includes(account.kind) &&
+        account.provider === null &&
+        account.authMethod !== "api_key" &&
+        account.shared &&
+        account.status === "active" &&
+        role === "queue",
+      machineId: account.machineId,
+      computer: machineNameById.get(account.machineId) ?? "",
+    };
+    const list = byMachine.get(account.machineId) ?? [];
+    list.push(view);
+    byMachine.set(account.machineId, list);
+  }
+
   return {
-    accounts: accounts.flat(),
+    accounts: rows.flatMap((m) => byMachine.get(m.id) ?? []),
     computers: rows.map((m) => {
       const options = brainOptions(m);
       const can = (kind: BrainKind) => options.some((o) => o.kind === kind && o.available);

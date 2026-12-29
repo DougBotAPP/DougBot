@@ -175,6 +175,7 @@ export const OUTCOME_HORIZON_MS = 2 * 86_400_000;
 export async function labelRoutingOutcomes(db: Executor, now = new Date()) {
   const windowEnd = new Date(now.getTime() - OUTCOME_WINDOW_MS);
   const horizon = new Date(now.getTime() - OUTCOME_HORIZON_MS);
+  const messageFloor = new Date(horizon.getTime() - 3600_000);
   const windowSql = sql.raw(`interval '${OUTCOME_WINDOW_MS / 1000} seconds'`);
   const result = await db.execute(sql`
     WITH due AS (
@@ -182,6 +183,7 @@ export async function labelRoutingOutcomes(db: Executor, now = new Date()) {
         m."channel_id", m."thread_id", m."created_at" AS said_at
       FROM "routing_decisions" d
       JOIN "messages" m ON m."org_id" = d."org_id" AND m."id" = d."message_id"
+        AND m."created_at" >= ${messageFloor}
       WHERE d."outcome" IS NULL AND d."created_at" < ${windowEnd} AND d."created_at" >= ${horizon}
       LIMIT 2000
     ),
@@ -193,6 +195,7 @@ export async function labelRoutingOutcomes(db: Executor, now = new Date()) {
         WHERE x."channel_id" = due."channel_id" AND x."author_type" = 'person'
           AND x."author_user_id" = due."author_user_id"
           AND x."thread_id" IS NOT DISTINCT FROM due."thread_id"
+          AND x."created_at" >= ${messageFloor}
           AND x."created_at" > due.said_at AND x."created_at" <= due.said_at + ${windowSql}
           AND x."deleted_at" IS NULL
         ORDER BY x."created_at" LIMIT 1
@@ -203,7 +206,11 @@ export async function labelRoutingOutcomes(db: Executor, now = new Date()) {
       SELECT due."id",
         bool_or(r."status" IN ('queued', 'running', 'waiting_approval', 'waiting_input')) AS going,
         bool_or(r."status" = 'done') AS ended,
-        bool_or(EXISTS (SELECT 1 FROM "messages" x WHERE x."agent_run_id" = r."id" AND x."deleted_at" IS NULL)) AS spoke
+        bool_or(EXISTS (
+          SELECT 1 FROM "messages" x
+          WHERE x."agent_run_id" = r."id" AND x."deleted_at" IS NULL
+            AND x."created_at" >= ${messageFloor}
+        )) AS spoke
       FROM due
       JOIN "agent_runs" r ON r."trigger_message_id" = due.message_id AND r."agent_id" = ANY(due.picked)
       GROUP BY due."id"

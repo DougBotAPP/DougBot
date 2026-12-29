@@ -1,9 +1,10 @@
 import { and, type Database, eq, gte, inArray, isNotNull, isNull, lt, or, rowsOf, schema, sql } from "@dougbot/db";
 import { nanoUsdToUsd } from "@dougbot/providers";
-import { accountablePerson, runAuthority } from "./authority";
+import { accountablePerson } from "./authority";
 import { readableChannelIds } from "./channels";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { can, requireActiveMembership } from "./organizations";
+import { minUuidv7PartitionFloor } from "./partition-bounds";
 import {
   anyPersonLimit,
   type LimitSource,
@@ -15,6 +16,7 @@ import {
 } from "./person-usage";
 import { apiNano } from "./plan-usage";
 import { promptCacheOf } from "./prompt-cache-usage";
+import { runAuthoritiesBatch } from "./run-authority-batch";
 import { monthStartUtc } from "./usage";
 
 const {
@@ -207,11 +209,26 @@ function limitView(
 
 /** First line of a thread's root message, short: the work's title. */
 async function titles(db: Database, orgId: string, ids: string[]) {
-  if (ids.length === 0) return new Map<string, string>();
-  const rows = await db
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map<string, string>();
+  const floor = minUuidv7PartitionFloor(unique);
+  let rows = await db
     .select({ id: messages.id, body: messages.body })
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(ids)])));
+    .where(
+      and(eq(messages.orgId, orgId), inArray(messages.id, unique), floor ? gte(messages.createdAt, floor) : undefined),
+    );
+  if (floor && rows.length < unique.length) {
+    const found = new Set(rows.map((r) => r.id));
+    const missing = unique.filter((id) => !found.has(id));
+    if (missing.length > 0) {
+      const extra = await db
+        .select({ id: messages.id, body: messages.body })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), inArray(messages.id, missing)));
+      rows = [...rows, ...extra];
+    }
+  }
   // The mentions that called the agents in aren't part of what was asked.
   const line = (body: string) => (body.split("\n").find((l) => l.trim()) ?? "").replace(/^(\s*@[\w.-]+)+\s*/, "");
   return new Map(rows.map((r) => [r.id, line(r.body).trim().slice(0, 120)]));
@@ -296,16 +313,19 @@ export async function liveWork(db: Database, orgId: string, viewerId: string): P
       threadRootId: agentRuns.threadRootId,
       triggerMessageId: agentRuns.triggerMessageId,
       background: agentRuns.background,
-      transcript: agentRuns.transcript,
       createdAt: agentRuns.createdAt,
     })
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.status, "running")))
     .limit(100);
-  const places = await placesOf(db, orgId, viewerId, runs);
+  if (runs.length === 0) return [];
+  const [places, authorities] = await Promise.all([
+    placesOf(db, orgId, viewerId, runs),
+    runAuthoritiesBatch(db, orgId, runs, { skipFeedingBrief: true, loadMissingSteered: true }),
+  ]);
   const out: LiveWork[] = [];
   for (const r of runs) {
-    const authority = await runAuthority(db, r).catch(() => null);
+    const authority = authorities.get(r.id) ?? null;
     const personId = authority ? accountablePerson(authority) : null;
     const where = places.get(r.id) ?? { place: { kind: "private" as const }, title: null };
     out.push({
