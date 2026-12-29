@@ -13,9 +13,54 @@ const DESIGN_SIGNAL =
 
 const CODER_HANDLE = /(junin|dev|code|eng|tech|build|infra)/i;
 const DESIGN_HANDLE = /(chess|rosa|sony|design|mkt|marketing|copy|social|criativo|ads|media)/i;
+const MAX_CORPUS = 1200;
+
+interface Specialists {
+  coder: PointerAgent | null;
+  creative: PointerAgent | null;
+}
+
+const specialistCache = new WeakMap<readonly PointerAgent[], Specialists>();
+
+let lastAgents: readonly PointerAgent[] | undefined;
+let lastTarget: ScreenHitTarget | null | undefined;
+let lastResult: AgentSuggestion | null = null;
 
 function findMatching(agents: readonly PointerAgent[], pattern: RegExp): PointerAgent | null {
-  return agents.find((a) => pattern.test(a.handle) || pattern.test(a.name)) ?? null;
+  for (const agent of agents) {
+    if (pattern.test(agent.handle) || pattern.test(agent.name)) return agent;
+  }
+  return null;
+}
+
+function specialistsFor(agents: readonly PointerAgent[]): Specialists {
+  let cached = specialistCache.get(agents);
+  if (cached) return cached;
+  const coderMatch = findMatching(agents, CODER_HANDLE);
+  const creativeMatch = findMatching(agents, DESIGN_HANDLE);
+  cached = {
+    coder: coderMatch && !coderMatch.isRightHand ? coderMatch : null,
+    creative: creativeMatch && !creativeMatch.isRightHand ? creativeMatch : null,
+  };
+  specialistCache.set(agents, cached);
+  return cached;
+}
+
+function appendPart(acc: string, part: string | null | undefined): string {
+  const rem = MAX_CORPUS - acc.length;
+  if (rem <= 0) return acc;
+  if (rem === 1) return `${acc} `;
+  const text = part ?? "";
+  return text.length > rem - 1 ? `${acc} ${text.slice(0, rem - 1)}` : `${acc} ${text}`;
+}
+
+function buildCorpus(target: ScreenHitTarget): string {
+  let out = target.app.length > MAX_CORPUS ? target.app.slice(0, MAX_CORPUS) : target.app;
+  if (out.length < MAX_CORPUS) out = appendPart(out, target.bundleId);
+  if (out.length < MAX_CORPUS) out = appendPart(out, target.windowTitle);
+  if (out.length < MAX_CORPUS) out = appendPart(out, target.label);
+  if (out.length < MAX_CORPUS) out = appendPart(out, target.text);
+  return out;
 }
 
 /**
@@ -27,23 +72,21 @@ export function suggestAgentForScreen(
   target: ScreenHitTarget | null,
 ): AgentSuggestion | null {
   if (!target || agents.length < 2) return null;
-  const corpus = [target.app, target.bundleId ?? "", target.windowTitle ?? "", target.label ?? "", target.text ?? ""]
-    .join(" ")
-    .slice(0, 1200);
+  if (agents === lastAgents && target === lastTarget) return lastResult;
 
-  if (CODE_SIGNAL.test(corpus)) {
-    const coder = findMatching(agents, CODER_HANDLE);
-    if (coder && !coder.isRightHand) {
-      return { agent: coder, reason: "código" };
+  const { coder, creative } = specialistsFor(agents);
+  let result: AgentSuggestion | null = null;
+  if (coder || creative) {
+    const corpus = buildCorpus(target);
+    if (coder && CODE_SIGNAL.test(corpus)) {
+      result = { agent: coder, reason: "código" };
+    } else if (creative && DESIGN_SIGNAL.test(corpus)) {
+      result = { agent: creative, reason: "criativo" };
     }
   }
 
-  if (DESIGN_SIGNAL.test(corpus)) {
-    const creative = findMatching(agents, DESIGN_HANDLE);
-    if (creative && !creative.isRightHand) {
-      return { agent: creative, reason: "criativo" };
-    }
-  }
-
-  return null;
+  lastAgents = agents;
+  lastTarget = target;
+  lastResult = result;
+  return result;
 }

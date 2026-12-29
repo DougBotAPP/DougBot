@@ -15,9 +15,19 @@ export function extendPause(pause: RunnerPause, now: Date = new Date()): string 
  * Not paused anywhere → null.
  */
 export function combinedPause(pauses: readonly RunnerPause[]): RunnerPause | null {
-  const on = pauses.filter((p) => p.paused);
-  if (on.length === 0) return null;
-  if (on.some((p) => !p.until)) return { paused: true, until: null };
-  const last = on.reduce((a, b) => (Date.parse(b.until ?? "") > Date.parse(a.until ?? "") ? b : a));
-  return { paused: true, until: last.until ?? null };
+  let anyPaused = false;
+  let bestUntil: string | null = null;
+  let bestMs = Number.NEGATIVE_INFINITY;
+
+  for (const p of pauses) {
+    if (!p.paused) continue;
+    if (!p.until) return { paused: true, until: null };
+    const ms = Date.parse(p.until);
+    if (!anyPaused || ms > bestMs) {
+      anyPaused = true;
+      bestUntil = p.until;
+      bestMs = ms;
+    }
+  }
+  return anyPaused ? { paused: true, until: bestUntil } : null;
 }

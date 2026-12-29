@@ -30,8 +30,17 @@ export const mainLabelFor = (id: number): ServerWindowLabel => `${MAIN_LABEL}:${
 /** The label of the cover over the server window whose web contents is `id`. */
 export const coverLabelFor = (id: number): CoverLabel => `${COVER_LABEL}:${id}`;
 
-const numbered = (label: string, base: string): boolean =>
-  label === base || (label.startsWith(`${base}:`) && /^\d+$/.test(label.slice(base.length + 1)));
+function numbered(label: string, base: string): boolean {
+  const baseLen = base.length;
+  const len = label.length;
+  if (len === baseLen) return label === base;
+  if (len <= baseLen + 1 || label.charCodeAt(baseLen) !== 58 || !label.startsWith(base)) return false;
+  for (let i = baseLen + 1; i < len; i++) {
+    const code = label.charCodeAt(i);
+    if (code < 48 || code > 57) return false;
+  }
+  return true;
+}
 
 /** Whether `label` is a server window's (any of the ones open). */
 export const isMainLabel = (label: string | null | undefined): label is ServerWindowLabel =>
@@ -42,8 +51,10 @@ export const isCoverLabel = (label: string | null | undefined): label is CoverLa
 
 /** The kind a label is of, for the tables: a server window's or a cover's numbered label reads as the bare one. */
 export function baseLabel(label: PageLabel): WindowLabel | typeof MAIN_LABEL | typeof COVER_LABEL {
-  if (isMainLabel(label)) return MAIN_LABEL;
-  if (isCoverLabel(label)) return COVER_LABEL;
+  if (label.charCodeAt(0) === 109) {
+    if (numbered(label, MAIN_LABEL)) return MAIN_LABEL;
+    if (numbered(label, COVER_LABEL)) return COVER_LABEL;
+  }
   return label as WindowLabel;
 }
 

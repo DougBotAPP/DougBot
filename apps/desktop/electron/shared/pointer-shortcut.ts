@@ -24,7 +24,8 @@ export function parseHold(value: unknown): HoldControl | undefined {
 }
 
 export function conflictsWithHold(control: HoldControl, accelerator: string) {
-  return accelerator.split("+").at(-1) === control.key;
+  const idx = accelerator.lastIndexOf("+");
+  return (idx < 0 ? accelerator : accelerator.slice(idx + 1)) === control.key;
 }
 
 export interface PointerShortcutSettings {
@@ -50,6 +51,10 @@ export interface PointerShortcutUpdate {
 const functionKey = /^F(?:[1-9]|1\d|2[0-4])$/;
 const ordinaryKey = /^(?:[A-Z0-9]|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown)$/;
 const modifiers = /^(?:Control\+)?(?:Alt\+)?(?:Shift\+)?(?:Super\+)?$/;
+const reservedShortcut = /^(Control|Super)\+(?:Q|W|X|C|V|A|Z)$/;
+const modifierKey = /^(Control|Alt|Shift|Meta|AltGraph)$/;
+const asciiLetter = /^[a-zA-Z]$/;
+const codePrefix = /^(Key|Digit|Arrow)/;
 
 export function validPointShortcut(value: unknown, other?: string | null): value is string {
   if (typeof value !== "string" || value.length > 40) return false;
@@ -57,7 +62,7 @@ export function validPointShortcut(value: unknown, other?: string | null): value
   const parts = value.split("+");
   const key = parts.pop() ?? "";
   if (!modifiers.test(value.slice(0, value.length - key.length))) return false;
-  if (value === "Alt+F4" || /^(Control|Super)\+(?:Q|W|X|C|V|A|Z)$/.test(value)) return false;
+  if (value === "Alt+F4" || reservedShortcut.test(value)) return false;
   return functionKey.test(key) || (ordinaryKey.test(key) && parts.some((part) => part !== "Shift"));
 }
 
@@ -73,9 +78,9 @@ export function shortcutModifiers(event: KeyStroke): string[] {
 }
 
 export function pointShortcutFromKey(event: KeyStroke): string | null {
-  if (/^(Control|Alt|Shift|Meta|AltGraph)$/.test(event.key)) return null;
+  if (modifierKey.test(event.key)) return null;
   const code = event.code || event.key;
-  const logical = /^[a-zA-Z]$/.test(event.key) ? event.key.toUpperCase() : null;
-  const key = logical ?? (code === " " ? "Space" : code.replace(/^(Key|Digit|Arrow)/, ""));
+  const logical = asciiLetter.test(event.key) ? event.key.toUpperCase() : null;
+  const key = logical ?? (code === " " ? "Space" : code.replace(codePrefix, ""));
   return [...shortcutModifiers(event), key].join("+");
 }

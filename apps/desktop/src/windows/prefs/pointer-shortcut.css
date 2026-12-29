@@ -1,4 +1,4 @@
-.dk-crow__end:has(.dk-shortcut-actions) {
+.dk-crow__end[data-wide] {
   max-width: 100%;
 }
 

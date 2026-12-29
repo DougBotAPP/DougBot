@@ -4,7 +4,11 @@ export const prefKey = (key: string) => `dougbot.desktop.${key}`;
 export function readPref<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(prefKey(key)) ?? localStorage.getItem(`agentes.desktop.${key}`);
-    return raw === null ? fallback : (JSON.parse(raw) as T);
+    if (raw === null) return fallback;
+    if (raw === "true") return true as T;
+    if (raw === "false") return false as T;
+    if (raw === "null") return null as T;
+    return JSON.parse(raw) as T;
   } catch {
     return fallback;
   }

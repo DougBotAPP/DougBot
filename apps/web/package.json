@@ -8,7 +8,7 @@
     "build": "vite build && bun scripts/build-landing.tsx && bun scripts/check-dist.ts dist",
     "preview": "vite preview",
     "bench:chat-switch": "bun scripts/bench-chat-switch.ts",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json"
+    "typecheck": "bun -e 'const [a,b]=await Promise.all([\"tsconfig.json\",\"tsconfig.node.json\"].map((p)=>Bun.spawn([\"tsc\",\"-p\",p],{stdio:[\"inherit\",\"inherit\",\"inherit\"]}).exited));process.exit(a||b)'"
   },
   "license": "AGPL-3.0-only",
   "devDependencies": {

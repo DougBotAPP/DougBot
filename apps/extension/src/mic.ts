@@ -11,7 +11,12 @@ const root = document.getElementById("root") as HTMLElement;
 const note = el("p", { className: "lead" });
 const ask = el("button", { type: "button", className: "primary" }, t("micAllow"));
 
+let pending = false;
+
 async function request() {
+  if (pending) return;
+  pending = true;
+  ask.disabled = true;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     for (const track of stream.getTracks()) track.stop();
@@ -20,6 +25,8 @@ async function request() {
     const tab = await chrome.tabs.getCurrent().catch(() => undefined);
     setTimeout(() => (tab?.id !== undefined ? void chrome.tabs.remove(tab.id) : window.close()), 1200);
   } catch {
+    pending = false;
+    ask.disabled = false;
     note.textContent = t("micDenied");
   }
 }

@@ -21,9 +21,13 @@ export const isOnline = (h: TrayInput) => h.running && h.status?.connection === 
 
 /** This Mac's portrait: any organization paused → paused; any online → online. */
 export function macStateOf(homes: readonly TrayInput[]): "online" | "paused" | "offline" {
-  const paired = homes.filter(isPaired);
-  if (paired.some((h) => h.status?.paused.paused)) return "paused";
-  return paired.some(isOnline) ? "online" : "offline";
+  let anyOnline = false;
+  for (const h of homes) {
+    if (!isPaired(h)) continue;
+    if (h.status?.paused.paused) return "paused";
+    if (!anyOnline && isOnline(h)) anyOnline = true;
+  }
+  return anyOnline ? "online" : "offline";
 }
 
 /**
@@ -32,13 +36,33 @@ export function macStateOf(homes: readonly TrayInput[]): "online" | "paused" | "
  * running → working; every organization offline → offline; a newer app → update; else idle.
  */
 export function trayStateOf(homes: readonly TrayInput[], updateAvailable: boolean): TrayState {
-  const paired = homes.filter(isPaired);
-  const badge = browserBadgeOf(paired.filter((h) => h.running).map((h) => h.status));
+  let pairedCount = 0;
+  let anyPaused = false;
+  let anyWorking = false;
+  let anyOnline = false;
+  let candidateStatuses: ControlStatus[] | null = null;
+
+  for (const h of homes) {
+    if (!isPaired(h)) continue;
+    const st = h.status;
+    pairedCount += 1;
+    if (st?.paused.paused) anyPaused = true;
+    if (!anyWorking && h.jobs.length > 0) anyWorking = true;
+    if (h.running && st) {
+      if (!anyOnline && isOnline(h)) anyOnline = true;
+      if ((st.browsers && st.browsers.length > 0) || (st.apps && st.apps.length > 0)) {
+        if (!candidateStatuses) candidateStatuses = [st];
+        else candidateStatuses.push(st);
+      }
+    }
+  }
+
+  const badge = candidateStatuses ? browserBadgeOf(candidateStatuses) : null;
   if (badge === "needs") return "needs";
-  if (paired.some((h) => h.status?.paused.paused)) return "paused";
+  if (anyPaused) return "paused";
   if (badge === "browsing") return "browsing";
-  if (paired.some((h) => h.jobs.length > 0)) return "working";
-  if (paired.length > 0 && paired.every((h) => !isOnline(h))) return "offline";
+  if (anyWorking) return "working";
+  if (pairedCount > 0 && !anyOnline) return "offline";
   if (updateAvailable) return "update";
   return "idle";
 }

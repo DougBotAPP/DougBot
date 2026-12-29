@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import { type HTMLAttributes, memo, type ReactNode } from "react";
 
 export interface DynamicIslandIdentityProps extends Omit<HTMLAttributes<HTMLDivElement>, "title" | "children"> {
   avatar?: ReactNode;
@@ -9,7 +9,7 @@ export interface DynamicIslandIdentityProps extends Omit<HTMLAttributes<HTMLDivE
 }
 
 /** Crisp obsidian identity header for expanded Dynamic Island panels (empty 35/38 px target slot or custom avatar + name/status + copy + badge). */
-export function DynamicIslandIdentity({
+export const DynamicIslandIdentity = memo(function DynamicIslandIdentity({
   avatar,
   title,
   status,
@@ -19,7 +19,10 @@ export function DynamicIslandIdentity({
   ...rest
 }: DynamicIslandIdentityProps) {
   return (
-    <div className={["ui-item ui-dynamic-island-identity", className].filter(Boolean).join(" ")} {...rest}>
+    <div
+      className={className ? `ui-item ui-dynamic-island-identity ${className}` : "ui-item ui-dynamic-island-identity"}
+      {...rest}
+    >
       <div className="ui-dynamic-island-identity-avatar" aria-hidden="true">
         {avatar}
       </div>
@@ -41,4 +44,4 @@ export function DynamicIslandIdentity({
       ) : null}
     </div>
   );
-}
+});

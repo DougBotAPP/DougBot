@@ -9,6 +9,8 @@ export const tunnelEnabled = (env: string) => envGet(env, "PUBLIC_TUNNEL") === "
 type TunnelReport = { status: "ready"; url: string; claimed?: true } | { status: "starting" | TunnelFailure };
 export type TunnelCheck = { ok: true; url: string } | { ok: false; problem: { reason: TunnelFailure | "stopped" } };
 
+const TUNNEL_ORIGIN_RE = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
 export function tunnelReport(body: string): TunnelReport {
   try {
     const instance = JSON.parse(body) as { url?: unknown; ownerClaim?: unknown; publicTunnel?: { status?: unknown } };
@@ -24,7 +26,7 @@ export function tunnelReport(body: string): TunnelReport {
         const url = instance.url;
         if (
           typeof url === "string" &&
-          /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(url) &&
+          TUNNEL_ORIGIN_RE.test(url) &&
           originOf(url) === url &&
           !url.endsWith(".localhost")
         ) {
@@ -55,8 +57,9 @@ export async function waitForTunnel(
     if (stopped()) break;
     if (report?.status === "ready") return { ok: true, url: report.url };
     if (report && report.status !== "starting") return { ok: false, problem: { reason: report.status } };
-    if (Date.now() >= deadline) return { ok: false, problem: { reason: "unavailable" } };
-    await sleep(1000);
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return { ok: false, problem: { reason: "unavailable" } };
+    await sleep(Math.min(1000, remaining));
   }
   return { ok: false, problem: { reason: "stopped" } };
 }
