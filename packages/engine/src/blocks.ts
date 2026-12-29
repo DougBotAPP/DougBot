@@ -15,8 +15,8 @@ import {
 } from "./artifacts";
 import { runAuthorityById } from "./authority";
 import { type BlockStateView, getBlockState, refuseAppView } from "./block-state";
+import { getChannelCached } from "./channel-cache";
 import { requireChannelAccess } from "./channels";
-import { getChannelCached } from "./context";
 import { groundCreativeBlock } from "./creative-review";
 import { publishDelivery } from "./delivery";
 import { isAgentOnlyDm } from "./dms";
