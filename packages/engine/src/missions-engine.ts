@@ -499,12 +499,25 @@ export async function keepGoingBlocker(db: Executor, mission: MissionRow): Promi
     .limit(1);
   if (active) return "run_active";
   if (await missionAsksPerson(db, mission.id)) return "waiting_person";
-  const [last] = await db.select().from(agentRuns).where(inThread).orderBy(desc(agentRuns.createdAt)).limit(1);
-  const transcript = (last?.transcript ?? {}) as {
-    followThroughVerdict?: string;
-    detachedWaits?: { waitId: string }[];
-  };
-  if (transcript.followThroughVerdict === "waiting") return "asked_person";
+  const [last] = await db
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
+      createdAt: agentRuns.createdAt,
+      followThroughVerdict: sql<string | null>`${agentRuns.transcript}->>'followThroughVerdict'`,
+      detachedWaits: sql<unknown>`${agentRuns.transcript}->'detachedWaits'`,
+    })
+    .from(agentRuns)
+    .where(inThread)
+    .orderBy(desc(agentRuns.createdAt))
+    .limit(1);
+  if (last?.followThroughVerdict === "waiting") return "asked_person";
+  const detachedWaits = Array.isArray(last?.detachedWaits) ? (last.detachedWaits as { waitId: string }[]) : [];
   const [row] = rowsOf<{ wakes: boolean | string }>(
     await db.execute(sql`select
       exists (select 1 from ${messages} m where m.org_id = ${mission.orgId}::uuid and m.channel_id = ${mission.channelId}::uuid
@@ -516,7 +529,7 @@ export async function keepGoingBlocker(db: Executor, mission: MissionRow): Promi
           and r.channel_id = ${mission.channelId}::uuid and r.thread_root_id = ${mission.threadRootId}::uuid) as wakes`),
   );
   if (row?.wakes === true || row?.wakes === "t") return "wakes_later";
-  if (last && (await wakesLater(db, last, transcript.detachedWaits))) return "wakes_later";
+  if (last && (await wakesLater(db, last, detachedWaits))) return "wakes_later";
   if (await hasLiveTasks(db, mission.id)) return "task_running";
   return null;
 }
@@ -559,7 +572,12 @@ export async function keepMissionGoing(deps: MissionDeps, missionId: string) {
   if (await keepGoingBlocker(deps.db, mission)) return false;
   // It counts in the stretch of the thread's last run: past its limit, the pause card instead (its Continuar goes on).
   const [last] = await deps.db
-    .select()
+    .select({
+      id: agentRuns.id,
+      hop: agentRuns.hop,
+      stretchId: agentRuns.stretchId,
+      triggerMessageId: agentRuns.triggerMessageId,
+    })
     .from(agentRuns)
     .where(
       and(
@@ -660,7 +678,9 @@ export function createMissionEngine(deps: { pubsub?: PubSub; db: MissionDeps["db
     },
     async cancelRuns(input) {
       const ids = await cancelThreadRuns(deps, input);
-      for (const runId of ids) await revokeRunToolTokens(deps.db, { runId }).catch(() => undefined);
+      if (ids.length > 0) {
+        await Promise.all(ids.map((runId) => revokeRunToolTokens(deps.db, { runId }).catch(() => undefined)));
+      }
       return ids;
     },
   };
@@ -679,7 +699,13 @@ async function cancelThreadRuns(
   },
 ) {
   const active = await deps.db
-    .select()
+    .select({
+      id: agentRuns.id,
+      status: agentRuns.status,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      agentId: agentRuns.agentId,
+    })
     .from(agentRuns)
     .where(
       and(
@@ -695,11 +721,20 @@ async function cancelThreadRuns(
     const from: RunStatus = run.status;
     if (isTerminal(from)) continue;
     const moved = await deps.db.transaction(async (tx) => {
-      const row = await transitionRun(tx, run.id, from, "canceled", {
-        error: stopError(
-          input.actorId ? { type: "person", id: input.actorId } : { type: "system", reason: `mission_${input.reason}` },
-        ),
-      });
+      const row = await transitionRun(
+        tx,
+        run.id,
+        from,
+        "canceled",
+        {
+          error: stopError(
+            input.actorId
+              ? { type: "person", id: input.actorId }
+              : { type: "system", reason: `mission_${input.reason}` },
+          ),
+        },
+        "state",
+      );
       if (!row) return null;
       const now = new Date();
       const closed = await tx
@@ -723,7 +758,9 @@ async function cancelThreadRuns(
       return { row, closed };
     });
     // Their cards say canceled and they leave the inbox of whoever they waited on.
-    for (const a of moved?.closed ?? []) await publishApproval(deps, a, "approval.decided").catch(() => {});
+    if (moved && moved.closed.length > 0) {
+      await Promise.all(moved.closed.map((a) => publishApproval(deps, a, "approval.decided").catch(() => {})));
+    }
     if (!moved) continue;
     ids.push(run.id);
     abortLocalRun(run.id);

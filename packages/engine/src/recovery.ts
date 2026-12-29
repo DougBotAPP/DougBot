@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, desc, type Executor, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, type Executor, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { textOf } from "@dougbot/providers";
 import { announceAgentStatus } from "./agent-status";
 import { publishApproval } from "./approvals";
@@ -22,6 +22,7 @@ import {
   INTERRUPTED_BY_RESTART,
   replyThreadOf,
   runErrorDetail,
+  runStateColumns,
   shownStatusSql,
   transitionRun,
 } from "./runs";
@@ -51,6 +52,111 @@ type StoredTranscript = {
   /** A reply held for its wording (`Transcript.heldWording`): its answer, over what its rewrite wrote since. */
   heldWording?: string;
 };
+
+/** Stale run row without its JSONB transcript payload (`hasTranscript` reads only the tuple null bitmap). */
+type StaleRun = Omit<AgentRun, "transcript"> & { hasTranscript: boolean };
+
+interface StaleStepSummary {
+  recovered: number;
+  cutTool: boolean;
+  ran: string[];
+}
+
+/**
+ * Summarizes recovery state across all candidate runs in one SQL query without transferring `agent_run_steps.data`
+ * payloads: prior recovery counts, whether any `tool_call` lacks a `tool_result`, and successful tools since the
+ * latest `model_call` (in ascending step order, deduplicated).
+ */
+async function summarizeStaleSteps(db: Database, runIds: string[]): Promise<Map<string, StaleStepSummary>> {
+  const out = new Map<string, StaleStepSummary>();
+  if (runIds.length === 0) return out;
+  const rows = rowsOf<{
+    run_id: string;
+    recovered: number | string;
+    cut_tool: boolean | string;
+    ran_names: string[] | string | null;
+  }>(
+    await db.execute(sql`
+      with base as materialized (
+        select
+          s.run_id,
+          s.seq,
+          s.kind,
+          s.data->>'reason' as reason,
+          case
+            when s.kind in ('tool_call', 'tool_result')
+            then coalesce(s.data->>'toolUseId', case when s.data ? 'toolUseId' then 'null' else 'undefined' end)
+          end as tool_use_id,
+          coalesce(s.data->'isError' = 'true'::jsonb, false) as is_error,
+          case
+            when s.kind = 'tool_result' and jsonb_typeof(s.data->'name') = 'string'
+            then s.data->>'name'
+          end as tool_name
+        from ${agentRunSteps} s
+        where s.run_id in (${sql.join(
+          runIds.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )})
+          and s.kind in ('error', 'tool_call', 'tool_result', 'model_call')
+      ),
+      agg as (
+        select
+          run_id,
+          count(*) filter (where kind = 'error' and reason = 'recovered')::int as recovered,
+          max(seq) filter (where kind = 'model_call') as last_model_seq
+        from base
+        group by run_id
+      ),
+      cut as (
+        select run_id
+        from (
+          select
+            run_id,
+            tool_use_id,
+            bool_or(kind = 'tool_call') as has_call,
+            bool_or(kind = 'tool_result') as has_result
+          from base
+          where kind in ('tool_call', 'tool_result')
+          group by run_id, tool_use_id
+        ) pairs
+        where has_call and not has_result
+        group by run_id
+      ),
+      ran as (
+        select
+          b.run_id,
+          jsonb_agg(b.tool_name order by b.seq asc) as names
+        from base b
+        left join agg a on a.run_id = b.run_id
+        where b.kind = 'tool_result'
+          and not b.is_error
+          and b.tool_name is not null
+          and (a.last_model_seq is null or b.seq > a.last_model_seq)
+        group by b.run_id
+      )
+      select
+        a.run_id,
+        a.recovered,
+        (c.run_id is not null) as cut_tool,
+        coalesce(ran.names, '[]'::jsonb) as ran_names
+      from agg a
+      left join cut c on c.run_id = a.run_id
+      left join ran on ran.run_id = a.run_id`),
+  );
+  for (const row of rows) {
+    const names = Array.isArray(row.ran_names)
+      ? row.ran_names
+      : typeof row.ran_names === "string"
+        ? (JSON.parse(row.ran_names) as string[])
+        : [];
+    out.set(row.run_id, {
+      recovered: Number(row.recovered ?? 0),
+      cutTool: row.cut_tool === true || row.cut_tool === "t",
+      ran: [...new Set(names)],
+    });
+  }
+  return out;
+}
 
 /** When the run's worker last said it was alive. */
 const lastBeat = sql`coalesce(${agentRuns.heartbeatAt}, ${agentRuns.startedAt}, ${agentRuns.updatedAt})`;
@@ -89,7 +195,10 @@ export async function recoverStaleRuns(
   // when due, so it keeps the sweep away, but not one for a single wait for the computer: that one does nothing to a
   // running run.
   const stale = await db
-    .select()
+    .select({
+      ...runStateColumns,
+      hasTranscript: sql<boolean>`${agentRuns.transcript} is not null`,
+    })
     .from(agentRuns)
     .where(
       and(
@@ -101,24 +210,22 @@ export async function recoverStaleRuns(
     )
     .orderBy(asc(agentRuns.createdAt))
     .limit(100);
-  for (const run of stale) {
-    // Its executor is alive in this process: a beat that didn't get through (the database was away) is no death.
-    if (executesHere(run.id)) continue;
+  // Its executor is alive in this process: a beat that didn't get through (the database was away) is no death.
+  const candidates = stale.filter((run) => !executesHere(run.id));
+  const stepSummaries = await summarizeStaleSteps(
+    db,
+    candidates.map((run) => run.id),
+  );
+  for (const run of candidates) {
     // One run that can't be recovered never holds back the others: the next sweep tries it again.
     try {
-      const steps = await db
-        .select({ kind: agentRunSteps.kind, data: agentRunSteps.data })
-        .from(agentRunSteps)
-        .where(eq(agentRunSteps.runId, run.id))
-        .orderBy(desc(agentRunSteps.seq))
-        .limit(500);
-      const recovered = steps.filter((s) => s.kind === "error" && s.data.reason === "recovered").length;
-      const results = new Set(steps.filter((s) => s.kind === "tool_result").map((s) => String(s.data.toolUseId)));
-      const cutTool = steps.some((s) => s.kind === "tool_call" && !results.has(String(s.data.toolUseId)));
+      const summary = stepSummaries.get(run.id);
+      const recovered = summary?.recovered ?? 0;
+      const cutTool = summary?.cutTool ?? false;
       const beat = run.heartbeatAt ?? run.startedAt ?? run.updatedAt;
       const recent = now.getTime() - beat.getTime() < RESUME_MAX_AGE_MS;
-      if (!cutTool && recent && recovered < MAX_RECOVERIES && run.transcript) {
-        if (await resume(db, run, at, ranSinceLastCall(steps))) out.resumed.push(run.id);
+      if (!cutTool && recent && recovered < MAX_RECOVERIES && run.hasTranscript) {
+        if (await resume(db, run, at, summary?.ran ?? [])) out.resumed.push(run.id);
       } else if (await failInterrupted(deps, run, at)) {
         out.failed.push(run.id);
       }
@@ -185,17 +292,6 @@ export async function recoverStaleRuns(
 const thinksOnComputer = (run: Pick<AgentRun, "brain" | "brainSessionId">) =>
   run.brain ? run.brain !== "model" : Boolean(run.brainSessionId);
 
-/** The tools that ran since the run's last model call (its steps, newest first): what a cut computer turn did. */
-function ranSinceLastCall(steps: { kind: string; data: Record<string, unknown> }[]) {
-  const names: string[] = [];
-  for (const s of steps) {
-    if (s.kind === "model_call") break;
-    if (s.kind === "tool_result" && s.data.isError !== true && typeof s.data.name === "string")
-      names.unshift(s.data.name);
-  }
-  return [...new Set(names)];
-}
-
 /**
  * Takes a stale run for this sweep, in the caller's transaction: still running and its beat still old. One
  * statement, so another sweep, or a worker that picked the run up meanwhile (it beats first), keeps it instead.
@@ -219,7 +315,7 @@ async function claimStale(tx: Executor, runId: string, at: SweepTime) {
  * Hands the run to a new job: the executor continues from the transcript. False when the run was taken first
  * (`claimStale`).
  */
-async function resume(db: Database, run: AgentRun, at: SweepTime, ran: string[]) {
+async function resume(db: Database, run: StaleRun, at: SweepTime, ran: string[]) {
   return db.transaction(async (tx) => {
     if (!(await claimStale(tx, run.id, at))) return false;
     if (thinksOnComputer(run)) {
@@ -228,10 +324,16 @@ async function resume(db: Database, run: AgentRun, at: SweepTime, ran: string[])
       await revokeRunToolTokens(tx, { runId: run.id });
       // Sent again as a turn cut off, with what it was asked and what already ran in it: the request itself again
       // would be done twice.
-      const t = run.transcript as unknown as Transcript;
-      const prev = t.interruptedTurn;
+      const [tr] = await tx
+        .select({
+          interruptedTurn: sql<Transcript["interruptedTurn"] | null>`${agentRuns.transcript}->'interruptedTurn'`,
+          turnPrompt: sql<string | null>`${agentRuns.transcript}->>'turnPrompt'`,
+        })
+        .from(agentRuns)
+        .where(eq(agentRuns.id, run.id));
+      const prev = tr?.interruptedTurn ?? undefined;
       const turn: Transcript["interruptedTurn"] = {
-        prompt: prev?.prompt ?? t.turnPrompt ?? (await getMessage(tx, run.orgId, run.triggerMessageId))?.body ?? "",
+        prompt: prev?.prompt ?? tr?.turnPrompt ?? (await getMessage(tx, run.orgId, run.triggerMessageId))?.body ?? "",
         executed: [...new Set([...(prev?.executed ?? []), ...ran])],
         drops: prev?.drops ?? 0,
         ...(prev?.early ? { early: prev.early } : {}),
@@ -274,29 +376,45 @@ async function resume(db: Database, run: AgentRun, at: SweepTime, ran: string[])
 }
 
 /** Ends the run as failed, keeps what it wrote, and tells the channel (so the live row goes away). */
-async function failInterrupted(deps: { db: Database; pubsub?: PubSub }, run: AgentRun, at: SweepTime) {
+async function failInterrupted(deps: { db: Database; pubsub?: PubSub }, run: StaleRun, at: SweepTime) {
   const { db } = deps;
   const threadId = replyThreadOf(run);
-  const t = (run.transcript ?? {}) as StoredTranscript;
-  // A reply held for its wording is a finished answer: it wins over the working text its rewrite wrote since. Never
-  // the line it said on the way again (`say_now`, ADR 0207).
-  const wrote =
-    t.heldWording ||
-    withoutSaidNow(
-      (t.messages ?? [])
-        .slice(t.postedUpTo ?? 0)
-        .filter((m) => m.role === "assistant")
-        .map((m) => textOf(m.content).trim())
-        .filter(Boolean)
-        .join("\n\n"),
-      await linesSaid(db, run).catch(() => []),
-    );
+  let wrote = "";
+  let checkClaims = false;
+  if (!run.background && run.hasTranscript) {
+    const [tr] = await db
+      .select({
+        heldWording: sql<string | null>`${agentRuns.transcript}->>'heldWording'`,
+        checkClaims: sql<unknown>`${agentRuns.transcript}->'checkClaims'`,
+        postedUpTo: sql<unknown>`${agentRuns.transcript}->'postedUpTo'`,
+        messages: sql<unknown>`case when coalesce(${agentRuns.transcript}->>'heldWording', '') = '' then ${agentRuns.transcript}->'messages' else null end`,
+      })
+      .from(agentRuns)
+      .where(eq(agentRuns.id, run.id));
+    checkClaims = tr?.checkClaims === true;
+    const held = tr?.heldWording ?? "";
+    const rawMessages = Array.isArray(tr?.messages) ? (tr.messages as NonNullable<StoredTranscript["messages"]>) : [];
+    const postedUpTo = typeof tr?.postedUpTo === "number" ? tr.postedUpTo : 0;
+    // A reply held for its wording is a finished answer: it wins over the working text its rewrite wrote since. Never
+    // the line it said on the way again (`say_now`, ADR 0207).
+    wrote =
+      held ||
+      withoutSaidNow(
+        rawMessages
+          .slice(postedUpTo)
+          .filter((m) => m.role === "assistant")
+          .map((m) => textOf(m.content).trim())
+          .filter(Boolean)
+          .join("\n\n"),
+        await linesSaid(db, run).catch(() => []),
+      );
+  }
   // Kept words are held to what happened, as the reply would have been.
-  const said = wrote && t.checkClaims ? await holdUnmadeClaims(db, run.orgId, run.id, wrote) : wrote;
+  const said = wrote && checkClaims ? await holdUnmadeClaims(db, run.orgId, run.id, wrote) : wrote;
   const note = `_${INTERRUPTED_BY_RESTART}. Ask again to continue._`;
   const result = await db.transaction(async (tx) => {
     if (!(await claimStale(tx, run.id, at))) return null;
-    const failed = await transitionRun(tx, run.id, "running", "failed", { error: INTERRUPTED_BY_RESTART });
+    const failed = await transitionRun(tx, run.id, "running", "failed", { error: INTERRUPTED_BY_RESTART }, "state");
     if (!failed) return null;
     // A running run's open requests mostly come from the step that was cut, whose cards were never posted: nobody can
     // answer them. A secret's card may be up, though (a run with two asks, one already answered): it says so at once.
@@ -345,9 +463,11 @@ async function failInterrupted(deps: { db: Database; pubsub?: PubSub }, run: Age
     return { message, closedSecrets, closedApprovals };
   });
   if (!result) return false;
-  for (const row of result.closedSecrets) await publishSecret(deps, row, "secret.updated");
-  // One whose card was up leaves the inbox of whoever it waited on.
-  for (const row of result.closedApprovals) await publishApproval(deps, row, "approval.decided").catch(() => {});
+  await Promise.all([
+    ...result.closedSecrets.map((row) => publishSecret(deps, row, "secret.updated")),
+    // One whose card was up leaves the inbox of whoever it waited on.
+    ...result.closedApprovals.map((row) => publishApproval(deps, row, "approval.decided").catch(() => {})),
+  ]);
   if (run.background) {
     await closeRoutineRun(deps, run, { status: "failed", code: "interrupted" }).catch(() => null);
   }
@@ -385,8 +505,8 @@ async function failInterrupted(deps: { db: Database; pubsub?: PubSub }, run: Age
   await onConsultedRunFinished({ db, pubsub: deps.pubsub }, run, "failed", INTERRUPTED_BY_RESTART).catch(() => {});
   // A work ends before the release, which would drop a reply turn's own message passed on to it (`endWork` keeps it).
   if (run.workId) {
-    const [ended] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
-    if (ended) await endWork(deps, ended, "failed").catch(() => null);
+    const [ended] = await db.select(runStateColumns).from(agentRuns).where(eq(agentRuns.id, run.id));
+    if (ended) await endWork(deps, { ...ended, transcript: null }, "failed").catch(() => null);
   }
   // What was sent to it and not read gets a run of its own.
   await releaseInbox(db, deps.pubsub, run, { reason: "interrupted" }).catch(() => null);

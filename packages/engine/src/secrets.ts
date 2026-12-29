@@ -29,7 +29,7 @@ import { MachineRequestError } from "./machine-hub";
 import { REMOVED_COMPUTER_MESSAGE } from "./machines";
 import { notifySecretRequest, resolveSecretRequestNotifications } from "./notification-producers";
 import { requireActiveMembership } from "./organizations";
-import { enqueue } from "./outbox";
+import { type EnqueueInput, enqueue } from "./outbox";
 import { personBehindCall } from "./requester";
 import { askedOfRun, lateResult, type StoredTranscript } from "./run-resume";
 import {
@@ -272,6 +272,48 @@ export async function syncSecretMessage(
     .where(and(eq(schema.messages.id, row.messageId), eq(schema.messages.orgId, row.orgId)));
 }
 
+/** Updates multiple secret cards' message metadata in one statement when more than one row changed. */
+async function syncSecretMessages(tx: Executor, rows: SecretRequestRow[]) {
+  const linked = rows.filter((row): row is SecretRequestRow & { messageId: string } => row.messageId !== null);
+  if (linked.length === 0) return;
+  if (linked.length === 1) {
+    await syncSecretMessage(tx, linked[0] as SecretRequestRow);
+    return;
+  }
+  const byMessage = new Map<string, { orgId: string; view: SecretRequestView }>();
+  for (const row of linked) byMessage.set(row.messageId, { orgId: row.orgId, view: secretRequestView(row) });
+  const values = [...byMessage.entries()].map(
+    ([id, { orgId, view }]) => sql`(${id}::uuid, ${orgId}::uuid, ${JSON.stringify(view)}::jsonb)`,
+  );
+  await tx.execute(sql`
+    update ${schema.messages} as m
+    set meta = jsonb_set(m.meta, '{secretRequest}', coalesce(m.meta->'secretRequest', '{}'::jsonb) || v.view)
+    from (values ${sql.join(values, sql`, `)}) as v(id, org_id, view)
+    where m.id = v.id and m.org_id = v.org_id`);
+}
+
+async function enqueueBatch(tx: Executor, inputs: EnqueueInput[]) {
+  if (inputs.length === 0) return;
+  if (inputs.length === 1) {
+    await enqueue(tx, inputs[0] as EnqueueInput);
+    return;
+  }
+  const now = new Date();
+  await tx
+    .insert(schema.outbox)
+    .values(
+      inputs.map((input) => ({
+        orgId: input.orgId,
+        kind: input.kind,
+        payload: input.payload,
+        dedupeKey: input.dedupeKey,
+        nextAttemptAt: input.runAt ?? now,
+        maxAttempts: input.maxAttempts ?? 8,
+      })),
+    )
+    .onConflictDoNothing();
+}
+
 /**
  * A request was asked or changed: its card, wherever it shows. The person asked hears a new one where they wait for
  * things (`notifySecretRequest`), and once it is closed it leaves there.
@@ -293,13 +335,24 @@ export async function publishSecret(
     await resolveSecretRequestNotifications(deps, row.orgId, row.id).catch(() => undefined);
 }
 
-const resumeJob = (row: SecretRequestRow) => ({
-  orgId: row.orgId,
-  kind: "agent_run.execute",
-  payload: { runId: row.runId },
-  dedupeKey: `agent_run.execute:${row.runId}:secret:${row.id}`,
-  maxAttempts: 4,
-});
+const resumeJob = (row: SecretRequestRow) =>
+  ({
+    orgId: row.orgId,
+    kind: "agent_run.execute",
+    payload: { runId: row.runId },
+    dedupeKey: `agent_run.execute:${row.runId}:secret:${row.id}`,
+    maxAttempts: 4,
+  }) satisfies EnqueueInput;
+
+/** Retry deletion after a terminal DB decision, including when the computer was offline. */
+const discardJob = (row: SecretRequestRow) =>
+  ({
+    orgId: row.orgId,
+    kind: "secret.discard",
+    payload: { requestId: row.id },
+    dedupeKey: `secret.discard:${row.id}`,
+    maxAttempts: 96,
+  }) satisfies EnqueueInput;
 
 /**
  * Runs that waited `SECRET_HOLD_MS` on a request go on without it (worker, every minute): the call reads that nobody
@@ -412,8 +465,7 @@ async function closeInTx(tx: Executor, row: SecretRequestRow, set: Partial<Secre
     .returning();
   if (!closed) return null;
   await syncSecretMessage(tx, closed);
-  await enqueue(tx, resumeJob(closed));
-  await enqueueSecretDiscard(tx, closed);
+  await enqueueBatch(tx, [resumeJob(closed), discardJob(closed)]);
   // One the agent asked again itself needs no telling: its newer request is what it waits on.
   return { closed, told: closed.endReason === "superseded" ? null : await tellLate(tx, closed) };
 }
@@ -454,19 +506,39 @@ export async function supersedeOlderSecretRequests(deps: { db: Database; pubsub?
         sql`${secretRequests.username} is not distinct from ${newer.username}`,
       ),
     );
-  for (const row of older) {
-    const closed = await deps.db.transaction(async (tx) => {
-      if (row.status === "pending")
-        return (await closeInTx(tx, row, { endReason: "superseded", supersededBy: newer.id }))?.closed ?? null;
-      const [pointed] = await tx
-        .update(secretRequests)
-        .set({ supersededBy: newer.id })
-        .where(eq(secretRequests.id, row.id))
-        .returning();
-      if (pointed) await syncSecretMessage(tx, pointed);
-      return pointed ?? null;
-    });
-    if (closed) await publishSecret(deps, closed, "secret.updated");
+  if (older.length === 0) return;
+  const pendingIds = older.filter((row) => row.status === "pending").map((row) => row.id);
+  const canceledIds = older.filter((row) => row.status !== "pending").map((row) => row.id);
+  const updated = await deps.db.transaction(async (tx) => {
+    const closedPending =
+      pendingIds.length > 0
+        ? await tx
+            .update(secretRequests)
+            .set({ status: "canceled", endReason: "superseded", supersededBy: newer.id })
+            .where(and(inArray(secretRequests.id, pendingIds), eq(secretRequests.status, "pending")))
+            .returning()
+        : [];
+    const pointedCanceled =
+      canceledIds.length > 0
+        ? await tx
+            .update(secretRequests)
+            .set({ supersededBy: newer.id })
+            .where(inArray(secretRequests.id, canceledIds))
+            .returning()
+        : [];
+    const all = [...closedPending, ...pointedCanceled];
+    if (all.length === 0) return all;
+    await syncSecretMessages(tx, all);
+    if (closedPending.length > 0) {
+      await enqueueBatch(
+        tx,
+        closedPending.flatMap((row) => [resumeJob(row), discardJob(row)]),
+      );
+    }
+    return all;
+  });
+  if (updated.length > 0) {
+    await Promise.all(updated.map((row) => publishSecret(deps, row, "secret.updated")));
   }
 }
 
@@ -618,17 +690,6 @@ async function reconcileStagedDelivery(
     ).catch(() => undefined);
   }
   return null;
-}
-
-/** Retry deletion after a terminal DB decision, including when the computer was offline. */
-async function enqueueSecretDiscard(tx: Executor, row: SecretRequestRow) {
-  await enqueue(tx, {
-    orgId: row.orgId,
-    kind: "secret.discard",
-    payload: { requestId: row.id },
-    dedupeKey: `secret.discard:${row.id}`,
-    maxAttempts: 96,
-  });
 }
 
 export async function discardClosedSecret(deps: SandboxDeps, orgId: string, requestId: string) {
@@ -818,12 +879,9 @@ export async function activateDeliveredSecret(
           ),
         )
         .returning();
-      for (const replaced of old) {
-        await syncSecretMessage(tx, replaced);
-        await enqueue(tx, resumeJob(replaced));
-      }
+      await syncSecretMessages(tx, old);
     }
-    await enqueue(tx, job);
+    await enqueueBatch(tx, [...old.map(resumeJob), job]);
     const told = await tellLate(tx, finished);
     await recordAudit(tx, {
       orgId,
@@ -855,8 +913,10 @@ export async function activateDeliveredSecret(
       "secret.updated",
       secretRequestView(finalized.finished, { vaultSaved: options.vaultSaved }),
     );
-    for (const replaced of finalized.old) await publishSecret(deps, replaced, "secret.updated");
-    await publishTold(deps, finalized.told);
+    await Promise.all([
+      ...finalized.old.map((replaced) => publishSecret(deps, replaced, "secret.updated")),
+      publishTold(deps, finalized.told),
+    ]);
   }
 }
 
@@ -882,8 +942,7 @@ export async function declineSecret(
       .returning();
     if (!updated) return null;
     await syncSecretMessage(tx, updated);
-    await enqueue(tx, resumeJob(updated));
-    await enqueueSecretDiscard(tx, updated);
+    await enqueueBatch(tx, [resumeJob(updated), discardJob(updated)]);
     await recordAudit(tx, {
       orgId,
       ...actingFor(actorId),
@@ -918,23 +977,29 @@ export async function expireSecretRequests(deps: { db: Database; pubsub?: PubSub
       .set({ status: "expired" })
       .where(and(eq(secretRequests.status, "pending"), lt(secretRequests.expiresAt, now)))
       .returning();
-    for (const row of rows) {
-      await syncSecretMessage(tx, row);
-      await enqueue(tx, resumeJob(row));
-      await enqueueSecretDiscard(tx, row);
-      await recordAudit(tx, {
-        orgId: row.orgId,
-        actor: { type: "system", id: null },
-        action: "secret.expired",
-        target: { type: "agent", id: row.agentId },
-        details: { requestId: row.id, name: secretLabelOf(row) },
-      });
-      told.push(await tellLate(tx, row));
+    if (rows.length > 0) {
+      await syncSecretMessages(tx, rows);
+      await enqueueBatch(
+        tx,
+        rows.flatMap((row) => [resumeJob(row), discardJob(row)]),
+      );
+      for (const row of rows) {
+        await recordAudit(tx, {
+          orgId: row.orgId,
+          actor: { type: "system", id: null },
+          action: "secret.expired",
+          target: { type: "agent", id: row.agentId },
+          details: { requestId: row.id, name: secretLabelOf(row) },
+        });
+        told.push(await tellLate(tx, row));
+      }
     }
     return rows;
   });
-  for (const row of expired) await publishSecret(deps, row, "secret.updated");
-  for (const t of told) await publishTold(deps, t);
+  await Promise.all([
+    ...expired.map((row) => publishSecret(deps, row, "secret.updated")),
+    ...told.map((t) => publishTold(deps, t)),
+  ]);
   return expired.length;
 }
 
@@ -958,8 +1023,7 @@ export async function withdrawSecretRequest(
       .returning();
     if (!row) return null;
     await syncSecretMessage(tx, row);
-    await enqueue(tx, resumeJob(row));
-    await enqueueSecretDiscard(tx, row);
+    await enqueueBatch(tx, [resumeJob(row), discardJob(row)]);
     await recordAudit(tx, {
       orgId: row.orgId,
       actor: { type: "agent", id: agentId },
@@ -986,10 +1050,12 @@ export async function cancelSecretRequestsFor(tx: Executor, orgId: string, userI
       ),
     )
     .returning();
-  for (const row of rows) {
-    await syncSecretMessage(tx, row);
-    await enqueue(tx, resumeJob(row));
-    await enqueueSecretDiscard(tx, row);
+  if (rows.length > 0) {
+    await syncSecretMessages(tx, rows);
+    await enqueueBatch(
+      tx,
+      rows.flatMap((row) => [resumeJob(row), discardJob(row)]),
+    );
   }
   return rows;
 }
@@ -1001,7 +1067,7 @@ export async function cancelSecretRequests(tx: Executor, runId: string) {
     .set({ status: "canceled", endReason: "run_stopped" })
     .where(and(eq(secretRequests.runId, runId), eq(secretRequests.status, "pending")))
     .returning();
-  for (const row of rows) await enqueueSecretDiscard(tx, row);
+  if (rows.length > 0) await enqueueBatch(tx, rows.map(discardJob));
   return rows;
 }
 

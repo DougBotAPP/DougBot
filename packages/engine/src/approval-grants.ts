@@ -1,14 +1,16 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, gt, inArray, lt, schema } from "@dougbot/db";
+import { getAgentCached } from "./agents";
 import { COMMAND_RULE_TOOL, decidesAgentApprovals, type RememberedKind, rememberedKindOf } from "./approval-rules";
 import { decideApprovals, requiresControlCard } from "./approvals";
 import { cachesEnabled, hasOrgResource } from "./cache";
 import { ownWords } from "./context/learn";
+import { promptNames } from "./context/person-notes";
 import { delegatedWithoutWords } from "./doug-central-prefs";
 import { ForbiddenError } from "./errors";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 
-const { agents, approvalGrants, approvals, messages, users } = schema;
+const { agents, approvalGrants, approvals, messages } = schema;
 
 /**
  * Approvals in words (docs/adr/doug-0162-approvals-in-words.md). A person who decides an agent's approvals can say so
@@ -50,6 +52,17 @@ export interface GrantCover {
 
 const actionsOf = (kind: RememberedKind) => (kind.actions.length > 0 ? kind.actions : [""]);
 
+async function agentOwnerOf(db: Executor, orgId: string, agentId: string): Promise<string | null> {
+  if (cachesEnabled() && !("rollback" in db)) {
+    return (await getAgentCached(db as Database, orgId, agentId))?.ownerUserId ?? null;
+  }
+  const [agent] = await db
+    .select({ ownerUserId: agents.ownerUserId })
+    .from(agents)
+    .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
+  return agent?.ownerUserId ?? null;
+}
+
 /**
  * The live grant that covers a call of `toolName` here, or null. Read fresh on every call: a grant whose person no
  * longer decides the agent's approvals covers nothing. A kind is covered when every one of its actions is (as a rule
@@ -82,23 +95,32 @@ export async function grantCovering(
     )
     .orderBy(asc(approvalGrants.createdAt));
   if (rows.length === 0) return null;
-  let owner: string | null | undefined;
-  const decides = new Map<string, boolean>();
-  const stillDecides = async (userId: string) => {
-    if (owner === undefined) {
-      const [agent] = await db
-        .select({ ownerUserId: agents.ownerUserId })
-        .from(agents)
-        .where(and(eq(agents.orgId, at.orgId), eq(agents.id, at.agentId)));
-      owner = agent?.ownerUserId ?? null;
+  const allowByName = kinds.some((k) => k.tool !== COMMAND_RULE_TOOL);
+  const wantedByTool = new Map<string, Set<string>>();
+  for (const kind of kinds) {
+    let set = wantedByTool.get(kind.tool);
+    if (!set) {
+      set = new Set();
+      wantedByTool.set(kind.tool, set);
     }
-    if (!decides.has(userId)) decides.set(userId, await decidesAgentApprovals(db, at.orgId, userId, owner));
-    return decides.get(userId) === true;
-  };
+    for (const action of actionsOf(kind)) set.add(action);
+  }
+  const relevant = rows.filter(
+    (r) =>
+      (allowByName && r.action === ANY_ACTION && r.tool === toolName) ||
+      (r.action !== ANY_ACTION && r.connectionId === at.connectionId && wantedByTool.get(r.tool)?.has(r.action)),
+  );
+  if (relevant.length === 0) return null;
+  const owner = await agentOwnerOf(db, at.orgId, at.agentId);
+  const granters = [...new Set(relevant.map((r) => r.grantedBy))];
+  const decided = await Promise.all(
+    granters.map(async (userId) => [userId, await decidesAgentApprovals(db, at.orgId, userId, owner)] as const),
+  );
+  const decides = new Map(decided);
+  const live = relevant.filter((r) => decides.get(r.grantedBy) === true);
+  if (live.length === 0) return null;
   for (const kind of kinds) {
     const command = kind.tool === COMMAND_RULE_TOOL;
-    const live: typeof rows = [];
-    for (const r of rows) if (await stillDecides(r.grantedBy)) live.push(r);
     const byName = command ? null : live.find((r) => r.action === ANY_ACTION && r.tool === toolName);
     if (byName) return { ids: [byName.id], by: await nameOf(db, byName.grantedBy) };
     const exact = live.filter(
@@ -114,8 +136,7 @@ export async function grantCovering(
 }
 
 async function nameOf(db: Executor, userId: string): Promise<string | null> {
-  const [row] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId));
-  return row?.name ?? null;
+  return (await promptNames(db, new Set([userId]))).get(userId) ?? null;
 }
 
 /** Keeps a yes for the next calls of a kind here, until `expiresAt`. */
@@ -296,26 +317,26 @@ export function createApprovalGrantToolSource(deps: { pubsub: PubSub; now?: () =
         }
       }
       if (aheadTools.length > 0) {
-        const [agent] = await db
-          .select({ ownerUserId: agents.ownerUserId })
-          .from(agents)
-          .where(and(eq(agents.orgId, ctx.orgId), eq(agents.id, ctx.agentId)));
-        if (!(await decidesAgentApprovals(db, ctx.orgId, person, agent?.ownerUserId ?? null))) {
+        const ownerUserId = await agentOwnerOf(db, ctx.orgId, ctx.agentId);
+        if (!(await decidesAgentApprovals(db, ctx.orgId, person, ownerUserId))) {
           return {
             content: `${summary(decision, decidedIds.size, done.skipped.length)} They don't decide your approvals, so nothing was approved ahead: your next calls ask as usual.`,
             data: { decided: decidedIds.size, skipped: done.skipped.length },
           };
         }
-        for (const name of aheadTools) {
-          await addGrants(
-            db,
-            { orgId: ctx.orgId, agentId: ctx.agentId, channelId: ctx.channelId, connectionId: null },
-            { tool: name, actions: [ANY_ACTION] },
-            person,
-            ctx.triggerMessageId || null,
+        await db.insert(approvalGrants).values(
+          aheadTools.map((name) => ({
+            orgId: ctx.orgId,
+            agentId: ctx.agentId,
+            channelId: ctx.channelId,
+            connectionId: null,
+            tool: name,
+            action: ANY_ACTION,
+            grantedByUserId: person,
+            messageId: ctx.triggerMessageId || null,
             expiresAt,
-          );
-        }
+          })),
+        );
         kept += aheadTools.length;
       }
       return {

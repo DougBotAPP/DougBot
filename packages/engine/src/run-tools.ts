@@ -1471,25 +1471,46 @@ export async function publishPauseCards(
 ) {
   const { db, pubsub } = deps;
   if (posted.questions.length > 0) markOrgResource(run.orgId, "agentQuestions");
-  if (pubsub) {
+  if (pubsub && posted.messages.length > 0) {
     for (const m of await withWikiLinks(db, run.orgId, posted.messages.map(messageView))) {
       await publishMessageCreated(pubsub, m);
     }
   }
-  for (const id of posted.withReceipts) await publishMessageActions(deps, run.orgId, id).catch(() => {});
+  const tasks: Promise<unknown>[] = [];
+  for (const id of posted.withReceipts) tasks.push(publishMessageActions(deps, run.orgId, id).catch(() => {}));
   if (pubsub) {
+    // Approvals joined onto the same card share one notification group key: keep that card's order while running
+    // separate cards and mission owner alerts concurrently.
+    const byCard = new Map<string, typeof posted.approvals>();
     for (const card of posted.approvals) {
-      await publishApproval({ db, pubsub }, card, "approval.created");
-      // A mission's approval (agent mode): its owner hears it waits.
-      if (card.missionId) await notifyMissionApproval({ db, pubsub }, card).catch(() => undefined);
+      const key = card.messageId ?? card.id;
+      const list = byCard.get(key);
+      if (list) list.push(card);
+      else byCard.set(key, [card]);
+    }
+    for (const group of byCard.values()) {
+      tasks.push(
+        (async () => {
+          for (const card of group) await publishApproval({ db, pubsub }, card, "approval.created");
+        })(),
+      );
+      for (const card of group) {
+        // A mission's approval (agent mode): its owner hears it waits.
+        if (card.missionId) tasks.push(notifyMissionApproval({ db, pubsub }, card).catch(() => undefined));
+      }
     }
   }
-  for (const old of posted.superseded) await publishApproval({ db, pubsub }, old, "approval.decided").catch(() => {});
-  for (const q of posted.questions) {
-    await publishQuestion(pubsub, q, "question.asked");
-    await notifyQuestion({ db, pubsub } as Parameters<typeof notifyQuestion>[0], q).catch(() => {});
+  for (const old of posted.superseded) {
+    tasks.push(publishApproval({ db, pubsub }, old, "approval.decided").catch(() => {}));
   }
-  for (const r of posted.secrets) await publishSecret({ db, pubsub }, r, "secret.requested");
+  for (const q of posted.questions) {
+    tasks.push(
+      publishQuestion(pubsub, q, "question.asked"),
+      notifyQuestion({ db, pubsub } as Parameters<typeof notifyQuestion>[0], q).catch(() => {}),
+    );
+  }
+  for (const r of posted.secrets) tasks.push(publishSecret({ db, pubsub }, r, "secret.requested"));
+  if (tasks.length > 0) await Promise.all(tasks);
 }
 
 /**
