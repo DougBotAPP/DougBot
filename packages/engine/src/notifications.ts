@@ -821,23 +821,29 @@ export async function dropRunFailure(deps: NotificationDeps, orgId: string, key:
         or(hasFailure(key), and(eq(notifications.groupKey, key), sql`${notifications.latest}->'failures' is null`)),
       ),
     );
+  type DropEffect = { kind: "removed"; id: string; userId: string } | { kind: "upserted"; row: Row; userId: string };
+  const byUser = new Map<string, DropEffect[]>();
   for (const c of candidates) {
     // Same lock as `notifyRunFailed`, so a join and a drop on one row never overwrite each other.
-    await deps.db.transaction(async (tx) => {
+    // Only DB state mutations run inside the transaction so PubSub I/O and badge count queries never hold the lock.
+    const effect = await deps.db.transaction(async (tx): Promise<DropEffect | null> => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`run-failed:${orgId}:${c.userId}`}))`);
-      const d = { ...deps, db: tx };
       const [r] = await tx
         .select()
         .from(notifications)
         .where(and(open, eq(notifications.id, c.id)));
-      if (!r) return;
+      if (!r) return null;
       const before = failuresOf(r);
       const rest = before.filter((f) => f.key !== key);
-      if (rest.length === before.length) return;
+      if (rest.length === before.length) return null;
       const first = rest[0];
       if (!first) {
-        await resolveNotifications(d, orgId, { ids: [r.id] });
-        return;
+        const [removed] = await tx
+          .update(notifications)
+          .set({ doneAt: nowOf(deps) })
+          .where(and(eq(notifications.orgId, orgId), isNull(notifications.doneAt), eq(notifications.id, r.id)))
+          .returning({ id: notifications.id, userId: notifications.userId });
+        return removed ? { kind: "removed", id: removed.id, userId: removed.userId } : null;
       }
       const { key: _, ...source } = first;
       const [row] = await tx
@@ -853,8 +859,44 @@ export async function dropRunFailure(deps: NotificationDeps, orgId: string, key:
         })
         .where(eq(notifications.id, r.id))
         .returning();
-      if (row) await publishRow(d, row);
+      return row ? { kind: "upserted", row, userId: row.userId } : null;
     });
+    if (!effect) continue;
+    const list = byUser.get(effect.userId);
+    if (list) list.push(effect);
+    else byUser.set(effect.userId, [effect]);
+  }
+  if (!deps.pubsub || byUser.size === 0) return;
+  const hasApprovals = await orgHasApprovals(deps.db, orgId);
+  const users = [...byUser.entries()];
+  const BATCH_SIZE = 20;
+  for (let i = 0; i < users.length; i += BATCH_SIZE) {
+    await Promise.all(
+      users.slice(i, i + BATCH_SIZE).map(async ([userId, effects]) => {
+        const [, counts] = await Promise.all([
+          (async () => {
+            for (const effect of effects) {
+              if (effect.kind === "removed") {
+                await publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: effect.id });
+              } else {
+                await publishUserEvent(deps.pubsub, orgId, userId, {
+                  type: "notification.upserted",
+                  notification: notificationView(effect.row),
+                });
+              }
+            }
+          })(),
+          countsOf(deps.db, orgId, userId, nowOf(deps), hasApprovals).catch(() => null),
+        ]);
+        if (counts) {
+          await publishUserEvent(deps.pubsub, orgId, userId, {
+            type: "notification.counts",
+            unread: counts.unread,
+            waiting: counts.waiting,
+          });
+        }
+      }),
+    );
   }
 }
 

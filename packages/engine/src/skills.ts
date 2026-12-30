@@ -1,5 +1,19 @@
 import { type BlobStoreResolver, type PubSub, readCapped } from "@dougbot/adapters";
-import { and, asc, type Database, eq, gt, inArray, isNull, lte, or, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { SKILL_ASSET_BYTES, SKILL_TEXT_BYTES, SKILL_ZIP_BYTES } from "@dougbot/tokens/skills";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent } from "./agents";
@@ -1881,7 +1895,9 @@ export async function updateSkill(
     await db
       .update(agentSkills)
       .set({ installedRevision: null })
-      .where(and(eq(agentSkills.orgId, orgId), eq(agentSkills.skillId, s.id)));
+      .where(
+        and(eq(agentSkills.orgId, orgId), eq(agentSkills.skillId, s.id), isNotNull(agentSkills.installedRevision)),
+      );
     return saveSkill({ ...deps, db }, actorId, orgId, {
       name: s.name,
       description: input.description ?? s.description,

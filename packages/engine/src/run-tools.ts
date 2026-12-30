@@ -1339,12 +1339,19 @@ export async function postPauseCards(tx: Executor, run: BridgeRun, requests: Pau
   }
 
   // A work's question names no one: it is its asker's, or another person's answer would move it on their access.
-  const [work] = run.workId
-    ? await tx.select({ asker: agentWorks.requestedByUserId }).from(agentWorks).where(eq(agentWorks.id, run.workId))
-    : [];
+  const [work] =
+    run.workId && requests.questions.length > 0
+      ? await tx.select({ asker: agentWorks.requestedByUserId }).from(agentWorks).where(eq(agentWorks.id, run.workId))
+      : [];
   // Someone who can't read where the card goes could never answer it: it waits on the room instead.
-  const reader = async (userId: string | null | undefined) =>
-    userId && (await readableChannelIds(tx, run.orgId, userId, [asked.channelId])).size > 0 ? userId : null;
+  const readableUsers = new Map<string, string | null>();
+  const reader = async (userId: string | null | undefined) => {
+    if (!userId) return null;
+    if (readableUsers.has(userId)) return readableUsers.get(userId) ?? null;
+    const allowed = (await readableChannelIds(tx, run.orgId, userId, [asked.channelId])).size > 0 ? userId : null;
+    readableUsers.set(userId, allowed);
+    return allowed;
+  };
   for (const ask of requests.questions) {
     const requestedForUserId =
       (await reader(ask.requestedForUserId)) ??
@@ -1382,6 +1389,15 @@ export async function postPauseCards(tx: Executor, run: BridgeRun, requests: Pau
     }
   }
 
+  const consultationThreads = new Map<string, string | null>();
+  const cardThreadFor = async (channelId: string, threadRootId: string) => {
+    if (origin) return origin.threadId;
+    const key = `${channelId}:${threadRootId}`;
+    if (consultationThreads.has(key)) return consultationThreads.get(key) ?? null;
+    const threadId = await consultationCardThread(tx, run.orgId, run.id, threadRootId);
+    consultationThreads.set(key, threadId);
+    return threadId;
+  };
   for (const approval of requests.approvals) {
     const meta = {
       ...bodyCode(
@@ -1396,7 +1412,7 @@ export async function postPauseCards(tx: Executor, run: BridgeRun, requests: Pau
       !brief && approval.channelId !== run.channelId
         ? {
             channelId: approval.channelId,
-            threadId: await consultationCardThread(tx, run.orgId, run.id, approval.threadRootId),
+            threadId: await cardThreadFor(approval.channelId, approval.threadRootId),
           }
         : home;
     // Several requests of one run in one conversation share one card: this one joins it, live. Another run's card is
