@@ -14,7 +14,7 @@ import {
   updateArtifact,
 } from "../src";
 import { createLocalAppsToolSource, DOUGBOT_APPS_SDK_MANUAL } from "../src/local-apps/tools";
-import { type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -464,6 +464,17 @@ describe("local-apps agent tools", () => {
       .execute({ appId, collection: "kpis", env: "live", op: "list" }, ctx);
     expect(liveQuery.isError).toBeUndefined();
     expect(liveQuery.content).toContain("500000");
+
+    // A colleague's run sees the app, not its real data nor what its visitors ran into.
+    const bob = await addMember(f.db, f.org.id, "member", "Bob");
+    await f.db
+      .update(schema.messages)
+      .set({ authorUserId: bob.id })
+      .where(eq(schema.messages.id, ctx.triggerMessageId));
+    const bobs = (tool: string, input: Record<string, unknown>) => tools.get(tool)!.execute({ appId, ...input }, ctx);
+    expect((await bobs("read_app", {})).isError).toBeUndefined();
+    expect((await bobs("read_app", { part: "errors" })).isError).toBe(true);
+    expect((await bobs("query_app_data", { collection: "kpis", env: "live" })).isError).toBe(true);
 
     // Unattended run without a person cannot call create_app / write_app / edit_app directly.
     const unattendedCtx = { ...ctx, runId: "" };

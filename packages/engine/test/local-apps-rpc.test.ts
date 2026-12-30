@@ -205,7 +205,7 @@ describe("local apps RPC gate", () => {
             "github:pull_request_read",
             "github:issue_write",
             "github:delete_repository",
-            "linear:linear_search",
+            "linear:list_issues",
           ],
         },
       },
@@ -302,7 +302,7 @@ describe("local apps RPC gate", () => {
     expect(
       await runLocalAppRpc(deps, f.owner.id, f.org.id, app.id, {
         method: "dougbot/connectors/call",
-        params: { connector: "linear", tool: "linear_search", args: { query: "test" } },
+        params: { connector: "linear", tool: "list_issues", args: { query: "test" } },
       }),
     ).toMatchObject({ ok: false, error: { code: "not_connected" } });
 
@@ -310,7 +310,7 @@ describe("local apps RPC gate", () => {
     expect(
       await runLocalAppRpc(deps, bob.id, f.org.id, app.id, {
         method: "dougbot/connectors/call",
-        params: { connector: "linear", tool: "linear_search", args: { query: "test" } },
+        params: { connector: "linear", tool: "list_issues", args: { query: "test" } },
       }),
     ).toMatchObject({ ok: false, error: { code: "agent_denied" } });
 

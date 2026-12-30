@@ -32,6 +32,7 @@ import {
   type LocalAppVersionSummary,
   type LocalAppView,
   normalizeLocalAppName,
+  parseDeclaredConnectorUses,
 } from "./types";
 
 const { agents, artifacts, channelMembers, channels, localAppRemovedStarters, localApps, localAppVersions } = schema;
@@ -340,6 +341,22 @@ export async function getLocalApp(
 }
 
 /**
+ * An agent's app runs on that agent's grants, so only the agent says which connected tools it calls: whoever saves
+ * its page, or another agent editing it, adds none.
+ */
+export function requireAgentUses(uses: readonly string[], declared: readonly string[]) {
+  const keys = (list: readonly string[]) =>
+    parseDeclaredConnectorUses(list).map((u) => `${u.connectorRef}:${u.toolName}`);
+  const known = new Set(keys(declared));
+  const added = keys(uses).filter((use) => !known.has(use));
+  if (added.length > 0)
+    throw new ForbiddenError(
+      `Only the agent that made this app can add connected tools to it: ${added.join(", ")}`,
+      "local_app.uses_not_declared",
+    );
+}
+
+/**
  * Saves an HTML artifact or HTML Live Block as a workspace Mini-App.
  * Idempotent per `(orgId, artifactId)`: returns the existing Mini-App if already saved.
  */
@@ -398,6 +415,7 @@ export async function saveLocalApp(
       uses: input.manifest?.uses ?? extracted.uses,
     });
     const uses = manifest.uses ?? [];
+    if (agentId) requireAgentUses(uses, extracted.uses);
     await tx.insert(localApps).values({
       orgId,
       id,

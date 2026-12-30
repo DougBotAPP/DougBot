@@ -307,6 +307,7 @@ function rpcStatusForCode(code: string): 400 | 403 | 404 | 409 | 429 {
       return 409;
     case "forbidden":
     case "tool_not_declared":
+    case "tool_unavailable":
     case "agent_denied":
     case "engagement_required":
     case "sensitive_tool_refused":
@@ -1043,6 +1044,7 @@ export function localAppRoutes(deps: AppDeps) {
           composio,
           rateLimiter: deps.adapters.rateLimiter,
           artifacts: deps.extras?.artifacts,
+          monthlyCaps: { x: deps.config.CONNECTOR_X_CALLS_PER_MONTH },
         },
         actorId,
         orgId,

@@ -134,6 +134,7 @@ export type LocalAppRpcErrorCode =
   | "invalid_request"
   | "rate_limited"
   | "tool_not_declared"
+  | "tool_unavailable"
   | "not_connected"
   | "agent_denied"
   | "engagement_required"

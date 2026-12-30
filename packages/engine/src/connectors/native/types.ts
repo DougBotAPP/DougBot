@@ -152,6 +152,13 @@ export const pageSize = (v: unknown) => Math.min(Math.max(Math.trunc(Number(v)) 
 
 export const str = (v: unknown) => (typeof v === "string" ? v : "");
 
+/** An id or a name as one segment of a vendor's path: it can't reach another address of its API. */
+export function pathPart(v: unknown): string {
+  const part = str(v);
+  if (!part || part === "." || part === "..") throw new NativeError("connector.refused", "Invalid id");
+  return encodeURIComponent(part);
+}
+
 /** A read's answer, as JSON the agent reads. */
 export const json = (data: unknown, extra: Partial<ToolOutput> = {}): ToolOutput => ({
   content: JSON.stringify(data),

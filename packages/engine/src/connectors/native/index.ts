@@ -31,7 +31,7 @@ import type { MediaLinks } from "./media";
 import { oauthCovers } from "./oauth-scopes";
 import { NATIVE_SERVICES } from "./services";
 import { ingestTelegramUpdates, pollTelegram, type TgUpdate } from "./telegram";
-import { type NativeCall, type NativeConnection, NativeError } from "./types";
+import { type NativeCall, type NativeConnection, NativeError, type NativeTool } from "./types";
 
 /** The answer an agent reads for a vendor's refusal: its words and one way out (`data.code`). */
 export async function nativeFailure(
@@ -250,19 +250,14 @@ export function createNativeConnectorToolSource(
           `${connection.label} doesn't have the Google permission bundle required for ${verb}. Reconnect it to grant access.`,
         );
       }
-      const cap = deps.monthlyCaps?.[connection.connector] ?? 0;
-      if (cap > 0 && (await callsThisMonth(ctx.db, connection)) >= cap) {
-        throw new NativeError(
-          "connector.capped",
-          `This workspace used its ${cap.toLocaleString("en")} ${connection.label} calls for this month (whoever runs this server set that cap). They come back on the 1st (UTC). Nothing was done.`,
-        );
-      }
-      const most = tool.most?.(input) ?? 0;
-      if (most > 0) {
-        const vendor = CONNECTOR_CATALOG[connection.connector]?.label ?? connection.label;
-        const refused = await connectorBudgetLeft(ctx.db, ctx.orgId, vendor, most);
-        if (refused) throw new NativeError("connector.capped", refused);
-      }
+      const capped = await nativeCallCapped(
+        ctx.db,
+        connection,
+        tool,
+        input,
+        deps.monthlyCaps?.[connection.connector] ?? 0,
+      );
+      if (capped) throw new NativeError("connector.capped", capped);
       const call = await nativeCall(connection, ctx);
       const out = await tool.run(input, call);
       return { ...out, data: { connector: connection.connector, tool: verb, ...out.data } };
@@ -270,6 +265,26 @@ export function createNativeConnectorToolSource(
       return nativeFailure({ db: ctx.db }, connection, error);
     }
   }
+}
+
+/**
+ * Why a call isn't made for what it costs, or null: the server's monthly cap on the connector (`cap`, 0 for none) and
+ * the workspace's budget for the calls the vendor bills. Every way to a native tool asks it.
+ */
+export async function nativeCallCapped(
+  db: Database,
+  connection: ConnectorConnection,
+  tool: Pick<NativeTool, "most">,
+  input: Record<string, unknown>,
+  cap: number,
+): Promise<string | null> {
+  if (cap > 0 && (await callsThisMonth(db, connection)) >= cap) {
+    return `This workspace used its ${cap.toLocaleString("en")} ${connection.label} calls for this month (whoever runs this server set that cap). They come back on the 1st (UTC). Nothing was done.`;
+  }
+  const most = tool.most?.(input) ?? 0;
+  if (most <= 0) return null;
+  const vendor = CONNECTOR_CATALOG[connection.connector]?.label ?? connection.label;
+  return connectorBudgetLeft(db, connection.orgId, vendor, most);
 }
 
 /** The workspace's calls of a connector this month, as the gateway counts them (`connector_usage_days`). */
