@@ -439,6 +439,7 @@ const PLAIN_LINE = new Set([
   "local_app.schema_conflict",
   "local_app.storage_full",
   "local_app.unapproved_field",
+  "local_app.uses_not_declared",
   "promise.bad_day",
   "promise.bad_time",
   "promise.bad_timezone",
