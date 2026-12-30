@@ -27,6 +27,24 @@ export function snapshotPage(maxLines: number): Snapshot {
   const quote = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
   const INTERACTIVE =
     'a[href],button,input:not([type=hidden]),select,textarea,summary,[contenteditable=""],[contenteditable=true],[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=option],[role=switch],[role=combobox],[role=textbox],[role=searchbox],[role=slider],[role=spinbutton]';
+  const INTERACTIVE_ROLES = new Set(["button", "link", "checkbox", "radio", "textbox", "combobox"]);
+  // Single upfront interactive index so walk() checks membership and descendant presence in O(1) instead of per-node DOM queries.
+  const interactiveSet = new Set<Element>();
+  const hasInteractive = new WeakSet<Element>();
+  const indexRoot = (root: Element | ShadowRoot) => {
+    for (const el of root.querySelectorAll(INTERACTIVE)) {
+      interactiveSet.add(el);
+      let p = el.parentElement;
+      while (p && !hasInteractive.has(p)) {
+        hasInteractive.add(p);
+        p = p.parentElement;
+      }
+    }
+  };
+  if (document.body) {
+    if (document.body.matches(INTERACTIVE)) interactiveSet.add(document.body);
+    indexRoot(document.body);
+  }
   const PLACES: Record<string, string> = {
     FORM: "form",
     DIALOG: "dialog",
@@ -197,7 +215,7 @@ export function snapshotPage(maxLines: number): Snapshot {
     const el = node as Element;
     if (SKIP.has(el.tagName) || !shown(el)) return;
     const role = roleOf(el);
-    if (el.matches(INTERACTIVE) || ["button", "link", "checkbox", "radio", "textbox", "combobox"].includes(role)) {
+    if (interactiveSet.has(el) || INTERACTIVE_ROLES.has(role)) {
       if (role) return element(el, role, depth);
     }
     // A player the agent can hear (`person_browser_listen`).
@@ -213,9 +231,11 @@ export function snapshotPage(maxLines: number): Snapshot {
       return;
     }
     if (el.tagName === "svg") return;
-    const kids = [...el.childNodes, ...((el as HTMLElement).shadowRoot?.childNodes ?? [])];
+    const shadow = (el as HTMLElement).shadowRoot;
+    if (shadow) indexRoot(shadow);
+    const kids = shadow ? [...el.childNodes, ...shadow.childNodes] : [...el.childNodes];
     // Plain text with nothing to act on inside: one line.
-    if (!PLACE_ROLES.has(role) && !el.querySelector(INTERACTIVE) && !(el as HTMLElement).shadowRoot) {
+    if (!PLACE_ROLES.has(role) && !hasInteractive.has(el) && !shadow) {
       const text = clean((el as HTMLElement).innerText, 500);
       if (text) push(depth, `text: ${text}`);
       return;

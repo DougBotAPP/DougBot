@@ -45,18 +45,26 @@ export interface AudioChunkReady {
   confidence: "high" | "medium" | "low";
 }
 
-/** Simple RMS voice activity detector on 16-bit signed LE PCM. */
-export function hasSpeechEnergy(pcm: Uint8Array, threshold = 180): boolean {
-  const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+const EMPTY_BYTES = new Uint8Array(0);
+
+/** Direct little-endian s16le RMS calculation without allocating a DataView per frame. */
+function pcmRms(pcm: Uint8Array, byteOffset = 0, byteLength = pcm.byteLength): number {
+  const count = byteLength >> 1;
+  if (count === 0) return 0;
   let sumSq = 0;
-  const count = Math.floor(pcm.byteLength / 2);
-  if (count === 0) return false;
-  for (let i = 0; i < count; i += 4) {
-    const s = view.getInt16(i * 2, true);
+  const end = byteOffset + count * 2;
+  for (let i = byteOffset; i < end; i += 8) {
+    const s = ((pcm[i + 1]! << 24) >> 16) | pcm[i]!;
     sumSq += s * s;
   }
-  const rms = Math.sqrt(sumSq / Math.max(1, Math.ceil(count / 4)));
-  return rms >= threshold;
+  const samples = (count + 3) >> 2;
+  return Math.sqrt(sumSq / samples);
+}
+
+/** Simple RMS voice activity detector on 16-bit signed LE PCM. */
+export function hasSpeechEnergy(pcm: Uint8Array, threshold = 180): boolean {
+  if (pcm.byteLength < 2) return false;
+  return pcmRms(pcm) >= threshold;
 }
 
 /** Encodes raw 16 kHz mono s16le PCM to WebM/Opus (24 kbps) using ffmpeg. */
@@ -100,7 +108,7 @@ export class SpeakerAudioCapturer {
   private startedAtMonoMs = 0;
   private totalSamplesMs = 0;
   private pending = Promise.resolve();
-  private partial = new Uint8Array();
+  private partial: Uint8Array = EMPTY_BYTES;
   private voicedMs = 0;
   private quietMs = 0;
   private speaking = false;
@@ -109,10 +117,13 @@ export class SpeakerAudioCapturer {
   private assistantSpeaking = false;
   private bargeInVoicedMs = 0;
   private bargeInFired = false;
-  private preroll = new Uint8Array();
+  private readonly prerollCap = INTERACTIVE.preroll * BYTES_PER_MS;
+  private readonly prerollRing = new Uint8Array(INTERACTIVE.preroll * BYTES_PER_MS);
+  private prerollHead = 0;
+  private prerollLen = 0;
   private pcmChunks: Uint8Array[] = [];
   private pcmBytes = 0;
-  private overlapTail: Uint8Array = new Uint8Array(0);
+  private overlapTail: Uint8Array = EMPTY_BYTES;
   private currentSpeaker = "";
   private speakerMs = new Map<string, number>();
   private lastSpeakerTickMs = 0;
@@ -159,9 +170,9 @@ export class SpeakerAudioCapturer {
       // Discard any buffered unemitted audio immediately when entering paused state
       this.pcmChunks = [];
       this.pcmBytes = 0;
-      this.overlapTail = new Uint8Array(0);
+      this.overlapTail = EMPTY_BYTES;
       this.speakerMs.clear();
-      this.partial = new Uint8Array();
+      this.partial = EMPTY_BYTES;
       this.resetVoice();
     }
   }
@@ -244,7 +255,42 @@ export class SpeakerAudioCapturer {
       this.participantActive = false;
       this.callbacks.onParticipantSpeech?.(false, this.currentSpeaker);
     }
-    this.preroll = new Uint8Array();
+    this.prerollHead = 0;
+    this.prerollLen = 0;
+  }
+
+  private pushPreroll(src: Uint8Array, offset: number, length: number) {
+    const cap = this.prerollCap;
+    if (length >= cap) {
+      this.prerollRing.set(src.subarray(offset + length - cap, offset + length), 0);
+      this.prerollHead = 0;
+      this.prerollLen = cap;
+      return;
+    }
+    const first = Math.min(length, cap - this.prerollHead);
+    this.prerollRing.set(src.subarray(offset, offset + first), this.prerollHead);
+    const second = length - first;
+    if (second > 0) this.prerollRing.set(src.subarray(offset + first, offset + length), 0);
+    this.prerollHead = (this.prerollHead + length) % cap;
+    this.prerollLen = Math.min(cap, this.prerollLen + length);
+  }
+
+  private drainPreroll(): Uint8Array {
+    const len = this.prerollLen;
+    const cap = this.prerollCap;
+    const start = (this.prerollHead - len + cap) % cap;
+    let out: Uint8Array;
+    if (start + len <= cap) {
+      out = this.prerollRing.slice(start, start + len);
+    } else {
+      out = new Uint8Array(len);
+      const first = cap - start;
+      out.set(this.prerollRing.subarray(start), 0);
+      out.set(this.prerollRing.subarray(0, len - first), first);
+    }
+    this.prerollHead = 0;
+    this.prerollLen = 0;
+    return out;
   }
 
   /** PCM arrives in arbitrary pipe reads. Only complete 20 ms frames advance the interactive detector. */
@@ -264,19 +310,19 @@ export class SpeakerAudioCapturer {
     }
     const p = INTERACTIVE;
     const frameBytes = p.frame * BYTES_PER_MS;
-    const bytes = Buffer.concat([this.partial, value]);
+    const bytes = this.partial.byteLength > 0 ? Buffer.concat([this.partial, value]) : value;
     let offset = 0;
     for (; offset + frameBytes <= bytes.length; offset += frameBytes) {
-      const frame = bytes.subarray(offset, offset + frameBytes);
       this.totalSamplesMs += p.frame;
-      this.speaking = hasSpeechEnergy(frame, this.speaking ? 140 : 220);
+      const rms = pcmRms(bytes, offset, frameBytes);
+      this.speaking = rms >= (this.speaking ? 140 : 220);
       if (this.speaking) {
         this.lastParticipantVoiceAtMs = performance.now();
         if (!this.participantActive) {
           this.participantActive = true;
           this.callbacks.onParticipantSpeech?.(true, this.currentSpeaker);
         }
-        if (this.assistantSpeaking && !this.bargeInFired && hasSpeechEnergy(frame, p.bargeInRms)) {
+        if (this.assistantSpeaking && !this.bargeInFired && rms >= p.bargeInRms) {
           this.bargeInVoicedMs += p.frame;
           if (this.bargeInVoicedMs >= p.bargeInMs) {
             this.bargeInFired = true;
@@ -291,16 +337,17 @@ export class SpeakerAudioCapturer {
         }
       }
       if (!this.speaking && !this.pcmBytes) {
-        this.preroll = Buffer.concat([this.preroll, frame]).subarray(-p.preroll * BYTES_PER_MS);
-        this.overlapTail = new Uint8Array();
+        this.pushPreroll(bytes, offset, frameBytes);
+        if (this.overlapTail.byteLength > 0) this.overlapTail = EMPTY_BYTES;
         continue;
       }
-      if (!this.pcmBytes && this.preroll.length) {
-        this.pcmChunks.push(this.preroll);
-        this.pcmBytes += this.preroll.length;
+      if (!this.pcmBytes && this.prerollLen > 0) {
+        const pre = this.drainPreroll();
+        this.pcmChunks.push(pre);
+        this.pcmBytes += pre.byteLength;
       }
-      this.pcmChunks.push(frame);
-      this.pcmBytes += frame.length;
+      this.pcmChunks.push(bytes.subarray(offset, offset + frameBytes));
+      this.pcmBytes += frameBytes;
       this.voicedMs += this.speaking ? p.frame : 0;
       this.quietMs = this.speaking ? 0 : this.quietMs + p.frame;
       const elapsed = this.pcmBytes / BYTES_PER_MS;
@@ -314,7 +361,7 @@ export class SpeakerAudioCapturer {
         this.resetVoice();
       }
     }
-    this.partial = new Uint8Array(bytes.subarray(offset));
+    this.partial = offset < bytes.length ? new Uint8Array(bytes.subarray(offset)) : EMPTY_BYTES;
   }
 
   flushChunk(): Promise<void> {
@@ -330,7 +377,7 @@ export class SpeakerAudioCapturer {
     const voiced = this.options.interactive ? this.voicedMs >= INTERACTIVE.short : hasSpeechEnergy(body);
     this.resetVoice();
     if (!voiced) {
-      this.overlapTail = new Uint8Array();
+      this.overlapTail = EMPTY_BYTES;
       return this.pending;
     }
     // Never use the previous utterance as evidence of fresh speech.

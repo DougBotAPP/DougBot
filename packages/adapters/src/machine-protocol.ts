@@ -6158,20 +6158,43 @@ export function commandOf(toolName: string, input: Record<string, unknown> | nul
   return `${toolName}${what ? ` ${what}` : ""}`.slice(0, 1000);
 }
 
-const globRe = (pattern: string) =>
-  new RegExp(
-    `^${pattern
-      .split("*")
-      .map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
-      .join(".*")}$`,
-  );
+/** Linear-time O(N+M) `*` glob matching `^...$` with JS `.*` semantics (zero RegExp allocation, immune to ReDoS). */
+export function globMatch(pattern: string, text: string): boolean {
+  let pi = 0;
+  let ti = 0;
+  let starPi = -1;
+  let starTi = 0;
+  const pn = pattern.length;
+  const tn = text.length;
+  while (ti < tn) {
+    if (pi < pn && pattern.charCodeAt(pi) === 42 /* '*' */) {
+      starPi = pi++;
+      starTi = ti;
+    } else if (pi < pn && pattern.charCodeAt(pi) === text.charCodeAt(ti)) {
+      pi++;
+      ti++;
+    } else if (starPi !== -1) {
+      const ch = text.charCodeAt(starTi);
+      if (ch === 10 || ch === 13 || ch === 0x2028 || ch === 0x2029) return false;
+      pi = starPi + 1;
+      ti = ++starTi;
+    } else {
+      return false;
+    }
+  }
+  while (pi < pn && pattern.charCodeAt(pi) === 42 /* '*' */) pi++;
+  return pi === pn;
+}
 
 /** The `Bash(...)` pattern of a rule, or null for another tool's rule. */
-const bashPattern = (rule: string) => /^Bash\((.*)\)$/s.exec(rule.trim())?.[1] ?? null;
+const bashPattern = (rule: string) => {
+  const trimmed = rule.trim();
+  return trimmed.startsWith("Bash(") && trimmed.endsWith(")") ? trimmed.slice(5, -1) : null;
+};
 
 /** One part of a command against one `Bash(...)` pattern (Claude Code's `*` matches anything; `x *` also matches `x`). */
 function partMatches(pattern: string, part: string) {
-  if (globRe(pattern).test(part)) return true;
+  if (globMatch(pattern, part)) return true;
   return pattern.endsWith(" *") && part === pattern.slice(0, -2);
 }
 
@@ -6209,12 +6232,13 @@ export function allowedBy(
   if (toolName !== "Bash") return rules.some((r) => ruleMatches(r, toolName, input));
   const parts = commandParts(commandOf("Bash", input));
   if (parts.length === 0) return false;
-  return parts.every((part) =>
-    rules.some((r) => {
-      const pattern = bashPattern(r);
-      return pattern !== null && partMatches(pattern, part);
-    }),
-  );
+  const patterns: string[] = [];
+  for (const r of rules) {
+    const pattern = bashPattern(r);
+    if (pattern !== null) patterns.push(pattern);
+  }
+  if (patterns.length === 0) return false;
+  return parts.every((part) => patterns.some((pattern) => partMatches(pattern, part)));
 }
 
 /** Tools whose rules keep two words (`git init`, `npm run`): the rest keep one (`swift`, `python3`). */

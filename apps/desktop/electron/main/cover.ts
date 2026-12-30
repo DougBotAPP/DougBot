@@ -34,6 +34,7 @@ import { answersWithin, isHere, waitingForTunnel } from "./local-server";
 import { currentServerWindow, serverWindowFor } from "./main-ref";
 import { appConfigDir, appLogDir, appRoot, inspectorBuild } from "./paths";
 import { appPage, SCHEME } from "./protocol";
+import { readTailLines } from "./read-tail";
 import { sessionOf } from "./sessions";
 import { appVersion } from "./version";
 import { registerPage, unregisterPage } from "./windows";
@@ -773,7 +774,7 @@ export function registerCommands(details: () => string): void {
     (_args, { label }) => {
       let log = "";
       try {
-        log = readFileSync(join(appLogDir(), "window.log"), "utf8");
+        log = readTailLines(join(appLogDir(), "window.log"), 40);
       } catch {
         log = "";
       }

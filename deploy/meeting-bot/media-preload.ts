@@ -144,45 +144,112 @@ function installMedia() {
     nextBlinkAt: performance.now() + 3400,
     blinkUntil: 0,
   };
-  let presenceCam: { track: MediaStreamTrack; timer: number } | null = null;
+  let presenceCam: { track: MediaStreamTrack; timer: number; wake: () => void } | null = null;
+  const wakePresence = () => presenceCam?.wake();
   function ensurePresenceCamera(): MediaStreamTrack {
     if (presenceCam && presenceCam.track.readyState !== "ended") return presenceCam.track;
     const w = 640;
     const h = 360;
+    const cx = w / 2;
+    const cy = h / 2 - 14;
+    const pillY = cy + 108;
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
     const g = canvas.getContext("2d", { alpha: false })!;
-    const roundRect = (x: number, y: number, rw: number, rh: number, r: number) => {
-      g.beginPath();
-      g.moveTo(x + r, y);
-      g.arcTo(x + rw, y, x + rw, y + rh, r);
-      g.arcTo(x + rw, y + rh, x, y + rh, r);
-      g.arcTo(x, y + rh, x, y, r);
-      g.arcTo(x, y, x + rw, y, r);
-      g.closePath();
+    const drawRoundRect = (ctx: CanvasRenderingContext2D, x: number, y: number, rw: number, rh: number, r: number) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + rw, y, x + rw, y + rh, r);
+      ctx.arcTo(x + rw, y + rh, x, y + rh, r);
+      ctx.arcTo(x, y + rh, x, y, r);
+      ctx.arcTo(x, y, x + rw, y, r);
+      ctx.closePath();
     };
+    const roundRect = (x: number, y: number, rw: number, rh: number, r: number) => drawRoundRect(g, x, y, rw, rh, r);
+
+    // Pre-render the static DougBot lime squircle badge + inner dark head silhouette once onto an offscreen canvas.
+    const badgeDim = 160;
+    const badgeHalf = badgeDim / 2;
+    const badgeCanvas = document.createElement("canvas");
+    badgeCanvas.width = badgeDim;
+    badgeCanvas.height = badgeDim;
+    const bg = badgeCanvas.getContext("2d")!;
+    drawRoundRect(bg, badgeHalf - 74, badgeHalf - 74, 148, 148, 36);
+    bg.fillStyle = "#9cfa05";
+    bg.fill();
+    drawRoundRect(bg, badgeHalf - 48, badgeHalf - 38, 96, 88, 24);
+    bg.fillStyle = "#0a0a0a";
+    bg.fill();
+    drawRoundRect(bg, badgeHalf - 12, badgeHalf - 46, 48, 32, 10);
+    bg.fillStyle = "#0a0a0a";
+    bg.fill();
+
+    // Offscreen status pill cache: only re-rendered when label text or accent color changes.
+    const pillCanvas = document.createElement("canvas");
+    pillCanvas.width = 400;
+    pillCanvas.height = 36;
+    const pg = pillCanvas.getContext("2d")!;
+    let cachedPillKey = "";
+    const ensurePill = (labelText: string, accent: string) => {
+      const key = `${labelText}|${accent}`;
+      if (key === cachedPillKey) return;
+      cachedPillKey = key;
+      pg.clearRect(0, 0, pillCanvas.width, pillCanvas.height);
+      pg.font = "600 15px -apple-system, BlinkMacSystemFont, sans-serif";
+      const tw = pg.measureText(labelText).width;
+      const pw = tw + 38;
+      const pcx = pillCanvas.width / 2;
+      const pcy = pillCanvas.height / 2;
+      drawRoundRect(pg, pcx - pw / 2, pcy - 15, pw, 30, 15);
+      pg.fillStyle = "rgba(255, 255, 255, 0.08)";
+      pg.fill();
+      pg.beginPath();
+      pg.arc(pcx - pw / 2 + 16, pcy, 4.5, 0, Math.PI * 2);
+      pg.fillStyle = `rgb(${accent})`;
+      pg.fill();
+      pg.fillStyle = "#e6edf3";
+      pg.textAlign = "left";
+      pg.textBaseline = "middle";
+      pg.fillText(labelText, pcx - pw / 2 + 27, pcy + 0.5);
+    };
+
+    const drawEyes = (scale: number, lookX: number, blinking: boolean) => {
+      const eyeH = blinking ? 3 : 30 * scale;
+      const eyeY = cy + 12 * scale - eyeH / 2;
+      g.fillStyle = "#ffffff";
+      roundRect(cx - 26 * scale + lookX, eyeY, 16 * scale, eyeH, Math.min(7, eyeH / 2));
+      g.fill();
+      roundRect(cx + 10 * scale + lookX, eyeY, 16 * scale, eyeH, Math.min(7, eyeH / 2));
+      g.fill();
+    };
+
+    let lastDrawAt = performance.now();
+    let lastIdleStateKey = "";
+    let lastIdleBlinking = false;
+    let timer = 0;
+
+    const schedule = (delayMs: number) => {
+      if (timer) clearTimeout(timer);
+      timer = window.setTimeout(tick, delayMs);
+      if (presenceCam) presenceCam.timer = timer;
+    };
+
     const draw = () => {
       const now = performance.now();
-      presence.phase += 0.09;
+      const dt = Math.min(500, Math.max(16, now - lastDrawAt));
+      lastDrawAt = now;
+      presence.phase += (dt / 67) * 0.09;
       const speakingNow = Boolean(speech && mic.queuedMs() > 0);
       const rawLvl = speakingNow ? Math.max(0.18, mic.level()) : 0;
-      presence.smoothLevel = presence.smoothLevel * 0.65 + rawLvl * 0.35;
+      presence.smoothLevel = speakingNow ? presence.smoothLevel * 0.65 + rawLvl * 0.35 : presence.smoothLevel * 0.65;
+      if (!speakingNow && presence.smoothLevel < 0.005) presence.smoothLevel = 0;
       if (now >= presence.nextBlinkAt) {
         presence.blinkUntil = now + 150;
         presence.nextBlinkAt = now + 3200 + Math.random() * 2800;
       }
       const blinking = now < presence.blinkUntil;
       const mode = speakingNow ? "speaking" : share?.stream ? "presenting" : presence.mode;
-
-      // Dark stage background
-      g.fillStyle = "#0a0c10";
-      g.fillRect(0, 0, w, h);
-
-      const cx = w / 2;
-      const cy = h / 2 - 14;
-      const breathe = Math.sin(presence.phase * 0.45) * 0.5 + 0.5;
-      const glowRadius = 150 + breathe * 18 + presence.smoothLevel * 72;
       const accent =
         mode === "speaking"
           ? "156, 250, 5"
@@ -193,6 +260,52 @@ function installMedia() {
               : presence.participantSpeaking
                 ? "74, 222, 128"
                 : "156, 250, 5";
+      const labelText =
+        mode === "thinking"
+          ? "Consultando dados..."
+          : mode === "presenting"
+            ? "Apresentando tela"
+            : presence.participantSpeaking
+              ? "Ouvindo você..."
+              : "Doug · Ouvindo";
+
+      const isAnimated =
+        mode === "speaking" || mode === "thinking" || presence.participantSpeaking || presence.smoothLevel > 0;
+
+      if (!isAnimated) {
+        const stateKey = `${mode}|${accent}|${labelText}`;
+        if (stateKey !== lastIdleStateKey) {
+          // Render static idle backdrop, radial glow, pre-rendered badge, eyes, and pre-rendered pill once per state change.
+          g.fillStyle = "#0a0c10";
+          g.fillRect(0, 0, w, h);
+          const grad = g.createRadialGradient(cx, cy, 30, cx, cy, 159);
+          grad.addColorStop(0, `rgba(${accent}, 0.125)`);
+          grad.addColorStop(1, "rgba(10, 12, 16, 0)");
+          g.fillStyle = grad;
+          g.fillRect(0, 0, w, h);
+          g.drawImage(badgeCanvas, cx - badgeHalf, cy - badgeHalf);
+          drawEyes(1, 0, blinking);
+          ensurePill(labelText, accent);
+          g.drawImage(pillCanvas, cx - pillCanvas.width / 2, pillY - pillCanvas.height / 2);
+          lastIdleStateKey = stateKey;
+          lastIdleBlinking = blinking;
+        } else if (blinking !== lastIdleBlinking) {
+          // Only repaint the tiny eye region inside the dark head silhouette when blinking toggles.
+          g.fillStyle = "#0a0a0a";
+          g.fillRect(cx - 32, cy - 8, 64, 40);
+          drawEyes(1, 0, blinking);
+          lastIdleBlinking = blinking;
+        }
+        return { isAnimated: false, blinking, now };
+      }
+
+      lastIdleStateKey = "";
+      // Dark stage background
+      g.fillStyle = "#0a0c10";
+      g.fillRect(0, 0, w, h);
+
+      const breathe = Math.sin(presence.phase * 0.45) * 0.5 + 0.5;
+      const glowRadius = 150 + breathe * 18 + presence.smoothLevel * 72;
       const glowAlpha =
         mode === "speaking"
           ? 0.22 + presence.smoothLevel * 0.25
@@ -228,35 +341,16 @@ function installMedia() {
         g.stroke();
       }
 
-      // Iconic DougBot lime squircle badge
+      // Iconic DougBot lime squircle badge + head silhouette from pre-rendered offscreen canvas
       const scale = 1 + presence.smoothLevel * 0.035;
-      const size = 148 * scale;
-      roundRect(cx - size / 2, cy - size / 2, size, size, 36 * scale);
-      g.fillStyle = "#9cfa05";
-      g.fill();
-
-      // Inner dark Doug head silhouette
-      const hw = 96 * scale;
-      const hh = 88 * scale;
-      roundRect(cx - hw / 2, cy - hh / 2 + 6 * scale, hw, hh, 24 * scale);
-      g.fillStyle = "#0a0a0a";
-      g.fill();
-      roundRect(cx - 12 * scale, cy - 46 * scale, 48 * scale, 32 * scale, 10 * scale);
-      g.fillStyle = "#0a0a0a";
-      g.fill();
+      const drawDim = badgeDim * scale;
+      g.drawImage(badgeCanvas, cx - drawDim / 2, cy - drawDim / 2, drawDim, drawDim);
 
       // Natural blinking white eyes (subtle gaze shift when attentive)
       const lookX = presence.participantSpeaking ? Math.sin(presence.phase * 0.3) * 3 : 0;
-      const eyeH = blinking ? 3 : 30 * scale;
-      const eyeY = cy + 12 * scale - eyeH / 2;
-      g.fillStyle = "#ffffff";
-      roundRect(cx - 26 * scale + lookX, eyeY, 16 * scale, eyeH, Math.min(7, eyeH / 2));
-      g.fill();
-      roundRect(cx + 10 * scale + lookX, eyeY, 16 * scale, eyeH, Math.min(7, eyeH / 2));
-      g.fill();
+      drawEyes(scale, lookX, blinking);
 
-      // Voice-reactive mini waveform bars OR crisp live status pill underneath
-      const pillY = cy + 108;
+      // Voice-reactive mini waveform bars OR pre-rendered crisp live status pill underneath
       if (mode === "speaking") {
         const bars = 9;
         const gap = 10;
@@ -273,38 +367,43 @@ function installMedia() {
           g.fill();
         }
       } else {
-        const labelText =
-          mode === "thinking"
-            ? "Consultando dados..."
-            : mode === "presenting"
-              ? "Apresentando tela"
-              : presence.participantSpeaking
-                ? "Ouvindo você..."
-                : "Doug · Ouvindo";
-        g.font = "600 15px -apple-system, BlinkMacSystemFont, sans-serif";
-        const tw = g.measureText(labelText).width;
-        const pw = tw + 38;
-        roundRect(cx - pw / 2, pillY - 15, pw, 30, 15);
-        g.fillStyle = "rgba(255, 255, 255, 0.08)";
-        g.fill();
-        g.beginPath();
-        g.arc(cx - pw / 2 + 16, pillY, 4.5, 0, Math.PI * 2);
-        g.fillStyle = `rgb(${accent})`;
-        g.fill();
-        g.fillStyle = "#e6edf3";
-        g.textAlign = "left";
-        g.textBaseline = "middle";
-        g.fillText(labelText, cx - pw / 2 + 27, pillY + 0.5);
+        ensurePill(labelText, accent);
+        g.drawImage(pillCanvas, cx - pillCanvas.width / 2, pillY - pillCanvas.height / 2);
+      }
+      return { isAnimated: true, blinking, now };
+    };
+
+    const tick = () => {
+      if (presenceCam && presenceCam.track.readyState === "ended") {
+        timer = 0;
+        return;
+      }
+      const { isAnimated, blinking, now } = draw();
+      if (isAnimated) {
+        schedule(67);
+      } else if (blinking) {
+        schedule(Math.min(67, Math.max(16, presence.blinkUntil - now + 4)));
+      } else {
+        // Throttle idle breathing to 2 FPS (500 ms), waking on time for the next blink.
+        const untilBlink = presence.nextBlinkAt - now;
+        schedule(untilBlink > 0 && untilBlink < 500 ? Math.max(67, untilBlink) : 500);
       }
     };
-    draw();
+
+    const first = draw();
     const stream = canvas.captureStream(15);
     const track = stream.getVideoTracks()[0]!;
     const nativeSettings = track.getSettings.bind(track);
     track.getSettings = () => ({ ...nativeSettings(), width: w, height: h, frameRate: 15, facingMode: "user" });
     track.applyConstraints = async () => {};
-    const timer = window.setInterval(draw, 67);
-    presenceCam = { track, timer };
+    presenceCam = {
+      track,
+      timer: 0,
+      wake: () => {
+        if (presenceCam?.track.readyState !== "ended") tick();
+      },
+    };
+    schedule(first.isAnimated ? 67 : 500);
     return track;
   }
   const devices = MediaDevices.prototype;
@@ -358,6 +457,7 @@ function installMedia() {
         track.dispatchEvent(new Event("ended"));
       } catch {}
     }
+    wakePresence();
     return true;
   }
   function checkTracks() {
@@ -392,6 +492,7 @@ function installMedia() {
       checkTracks();
       if (share === current) current.draw.drawImage(current.canvas, 0, 0);
     }, 1000);
+    wakePresence();
     return stream;
   };
   const api = {
@@ -401,29 +502,36 @@ function installMedia() {
       if (speech || sampleRate !== 24000) return false;
       speech = { id, final: false };
       mic.open();
+      wakePresence();
       return true;
     },
     pushSpeechPcm(id: string, base64: string, final = false) {
       if (!speech || speech.id !== id || speech.final) return null;
       const queued = mic.push(base64);
-      if (queued >= 0) speech.final = final;
+      if (queued >= 0) {
+        speech.final = final;
+        wakePresence();
+      }
       return queued;
     },
     stopSpeech(id: string) {
       if (!speech || speech.id !== id) return false;
       mic.stop();
       speech = null;
+      wakePresence();
       return true;
     },
     fadeStopSpeech(id: string, ms = 120) {
       if (!speech || speech.id !== id) return false;
       mic.fadeStop(ms);
       speech = null;
+      wakePresence();
       return true;
     },
     setPresence(patch: { mode?: "listening" | "thinking" | "speaking" | "presenting"; participantSpeaking?: boolean }) {
       if (patch.mode) presence.mode = patch.mode;
       if (typeof patch.participantSpeaking === "boolean") presence.participantSpeaking = patch.participantSpeaking;
+      wakePresence();
       return true;
     },
     armScreen(id: string, width = 1280, height = 720, fps = 10, audio = false, audioBus = audio) {
@@ -508,6 +616,7 @@ function installMedia() {
   };
   Object.defineProperty(window, "__dougMedia", { value: api });
   window.addEventListener("pagehide", () => {
+    if (presenceCam?.timer) clearTimeout(presenceCam.timer);
     if (speech) api.stopSpeech(speech.id);
     if (share) stopScreen(share.id);
   });

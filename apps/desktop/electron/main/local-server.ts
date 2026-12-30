@@ -73,6 +73,7 @@ import {
 } from "./paths";
 import { type Ran, runProgram, sleep } from "./process";
 import { enableTunnel, readTunnel, setAddress, type TunnelCheck, tunnelEnabled, waitForTunnel } from "./public-tunnel";
+import { readTail } from "./read-tail";
 import { backoff, runners, hostHomes as runnersHostHomes } from "./runners";
 import {
   autoRestartIn,
@@ -2410,8 +2411,7 @@ export function diagnostics(): string {
   const lines = inner.lines.join("\n");
   let log = "";
   try {
-    const bytes = readFileSync(folder().log());
-    log = bytes.subarray(Math.max(0, bytes.length - 16 * 1024)).toString("utf8");
+    log = readTail(folder().log(), 16 * 1024);
   } catch {
     log = "";
   }
