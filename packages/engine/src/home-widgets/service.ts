@@ -166,41 +166,35 @@ async function audit(
 }
 
 async function trimVersions(db: Executor, orgId: string, widgetId: string) {
-  const old = await db
-    .select({ rev: homeWidgetVersions.rev })
-    .from(homeWidgetVersions)
-    .where(and(eq(homeWidgetVersions.orgId, orgId), eq(homeWidgetVersions.widgetId, widgetId)))
-    .orderBy(desc(homeWidgetVersions.rev))
-    .offset(HOME_WIDGET_LIMITS.versions);
-  if (old.length > 0) {
-    await db.delete(homeWidgetVersions).where(
-      and(
-        eq(homeWidgetVersions.orgId, orgId),
-        eq(homeWidgetVersions.widgetId, widgetId),
-        inArray(
-          homeWidgetVersions.rev,
-          old.map((r) => r.rev),
-        ),
+  await db.delete(homeWidgetVersions).where(
+    and(
+      eq(homeWidgetVersions.orgId, orgId),
+      eq(homeWidgetVersions.widgetId, widgetId),
+      inArray(
+        homeWidgetVersions.rev,
+        db
+          .select({ rev: homeWidgetVersions.rev })
+          .from(homeWidgetVersions)
+          .where(and(eq(homeWidgetVersions.orgId, orgId), eq(homeWidgetVersions.widgetId, widgetId)))
+          .orderBy(desc(homeWidgetVersions.rev))
+          .offset(HOME_WIDGET_LIMITS.versions),
       ),
-    );
-  }
+    ),
+  );
 }
 
 async function trimUpdates(db: Executor, orgId: string, widgetId: string) {
-  const old = await db
-    .select({ id: homeWidgetUpdates.id })
-    .from(homeWidgetUpdates)
-    .where(and(eq(homeWidgetUpdates.orgId, orgId), eq(homeWidgetUpdates.widgetId, widgetId)))
-    .orderBy(desc(homeWidgetUpdates.createdAt))
-    .offset(HOME_WIDGET_LIMITS.updates);
-  if (old.length > 0) {
-    await db.delete(homeWidgetUpdates).where(
-      inArray(
-        homeWidgetUpdates.id,
-        old.map((r) => r.id),
-      ),
-    );
-  }
+  await db.delete(homeWidgetUpdates).where(
+    inArray(
+      homeWidgetUpdates.id,
+      db
+        .select({ id: homeWidgetUpdates.id })
+        .from(homeWidgetUpdates)
+        .where(and(eq(homeWidgetUpdates.orgId, orgId), eq(homeWidgetUpdates.widgetId, widgetId)))
+        .orderBy(desc(homeWidgetUpdates.createdAt))
+        .offset(HOME_WIDGET_LIMITS.updates),
+    ),
+  );
 }
 
 function answerOf(row: {
@@ -449,30 +443,33 @@ export async function createHomeWidget(
   const status = "ok";
   const id = Bun.randomUUIDv7();
 
-  await deps.db.transaction(async (tx) => {
-    await tx.insert(homeWidgets).values({
-      id,
-      orgId,
-      ownerUserId: userId,
-      agentId: input.agentId ?? null,
-      title,
-      prompt,
-      spec: spec as unknown as Record<string, unknown>,
-      specRev: 1,
-      manifest,
-      data,
-      summary: "",
-      sources: [],
-      status,
-      schedule,
-      permission,
-      permissionRev: permission === "none" ? 0 : 1,
-      example,
-      createdByUserId: userId,
-      createdByRunId: input.runId ?? null,
-      createdAt: now,
-      updatedAt: now,
-    });
+  const created = await deps.db.transaction(async (tx) => {
+    const [inserted] = await tx
+      .insert(homeWidgets)
+      .values({
+        id,
+        orgId,
+        ownerUserId: userId,
+        agentId: input.agentId ?? null,
+        title,
+        prompt,
+        spec: spec as unknown as Record<string, unknown>,
+        specRev: 1,
+        manifest,
+        data,
+        summary: "",
+        sources: [],
+        status,
+        schedule,
+        permission,
+        permissionRev: permission === "none" ? 0 : 1,
+        example,
+        createdByUserId: userId,
+        createdByRunId: input.runId ?? null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
     await tx.insert(homeWidgetVersions).values({
       orgId,
       widgetId: id,
@@ -502,6 +499,7 @@ export async function createHomeWidget(
         updatedAt: now,
       });
     }
+    return inserted;
   });
   await audit(deps, {
     orgId,
@@ -512,7 +510,8 @@ export async function createHomeWidget(
     outcome: "done",
   });
   void membership;
-  const [view] = await viewsOf(deps, [await ownedRow(deps, userId, orgId, id)]);
+  if (!created) throw new NotFoundError("Widget not found", HOME_WIDGET_ERRORS.notFound);
+  const [view] = await viewsOf(deps, [created]);
   if (!view) throw new NotFoundError("Widget not found", HOME_WIDGET_ERRORS.notFound);
   return view;
 }
@@ -778,16 +777,8 @@ export async function deleteHomeWidget(
   widgetId: string,
 ): Promise<{ deleted: true }> {
   const row = await ownedRow(deps, userId, orgId, widgetId);
-  await deps.db.transaction(async (tx) => {
-    await tx.delete(homeWidgetRequests).where(eq(homeWidgetRequests.widgetId, widgetId));
-    await tx.delete(homeWidgetUpdates).where(eq(homeWidgetUpdates.widgetId, widgetId));
-    await tx.delete(homeWidgetVersions).where(eq(homeWidgetVersions.widgetId, widgetId));
-    await tx.delete(homeWidgetInstalls).where(eq(homeWidgetInstalls.widgetId, widgetId));
-    await tx.delete(homeWidgetRoutines).where(eq(homeWidgetRoutines.widgetId, widgetId));
-    await tx.delete(homeWidgetStateOps).where(eq(homeWidgetStateOps.widgetId, widgetId));
-    await tx.delete(homeWidgetState).where(eq(homeWidgetState.widgetId, widgetId));
-    await tx.delete(homeWidgets).where(and(eq(homeWidgets.orgId, orgId), eq(homeWidgets.id, widgetId)));
-  });
+  // Every child table (`home_widget_*`) references `home_widgets.id` with `ON DELETE CASCADE`.
+  await deps.db.delete(homeWidgets).where(and(eq(homeWidgets.orgId, orgId), eq(homeWidgets.id, widgetId)));
   await audit(deps, {
     orgId,
     userId,
@@ -825,12 +816,14 @@ export async function syncHomeWidgetState(
   const ops = input.ops as HomeWidgetStateOp[];
   const now = nowOf(deps);
   let result = { state: {} as Record<string, unknown>, stateRev: 0, applied: 0, deduped: 0 };
+  let ownerUserId: string | null = null;
   await deps.db.transaction(async (tx) => {
     const [widget] = await tx
       .select()
       .from(homeWidgets)
       .where(and(eq(homeWidgets.orgId, input.orgId), eq(homeWidgets.id, input.widgetId)));
     if (!widget) throw new NotFoundError("Widget not found", HOME_WIDGET_ERRORS.notFound);
+    ownerUserId = widget.ownerUserId;
     const spec = widget.spec as unknown as HomeWidgetSpec;
     let [state] = await tx
       .select()
@@ -905,18 +898,12 @@ export async function syncHomeWidgetState(
       .onConflictDoNothing();
     result = { state: applied.state, stateRev: nextRev, applied: newOps.length, deduped };
   });
-  if (result.applied > 0) {
-    const [owner] = await deps.db
-      .select({ ownerUserId: homeWidgets.ownerUserId })
-      .from(homeWidgets)
-      .where(and(eq(homeWidgets.orgId, input.orgId), eq(homeWidgets.id, input.widgetId)));
-    if (owner) {
-      await publishUserEvent(deps.pubsub, input.orgId, owner.ownerUserId, {
-        type: "home_widget.state_changed",
-        widgetId: input.widgetId,
-        stateRev: result.stateRev,
-      });
-    }
+  if (result.applied > 0 && ownerUserId) {
+    await publishUserEvent(deps.pubsub, input.orgId, ownerUserId, {
+      type: "home_widget.state_changed",
+      widgetId: input.widgetId,
+      stateRev: result.stateRev,
+    });
   }
   if (result.deduped > 0) {
     invokeLog(deps, {
@@ -1042,10 +1029,9 @@ export async function createHomeWidgetInstallation(
         isNull(homeWidgetInstalls.revokedAt),
       ),
     );
-  let id: string;
+  let saved: typeof homeWidgetInstalls.$inferSelect | undefined;
   if (existing) {
-    id = existing.id;
-    await deps.db
+    [saved] = await deps.db
       .update(homeWidgetInstalls)
       .set({
         tokenHash: token.hash,
@@ -1057,26 +1043,31 @@ export async function createHomeWidgetInstallation(
         pausedAt: null,
         lastSeenAt: now,
       })
-      .where(eq(homeWidgetInstalls.id, existing.id));
+      .where(eq(homeWidgetInstalls.id, existing.id))
+      .returning();
   } else {
-    id = Bun.randomUUIDv7();
-    await deps.db.insert(homeWidgetInstalls).values({
-      id,
-      orgId,
-      widgetId,
-      userId,
-      deviceId,
-      platform,
-      appVersion: input.appVersion ?? null,
-      osVersion: input.osVersion ?? null,
-      sizePref: input.sizePref ?? null,
-      themePref: input.themePref ?? null,
-      tokenHash: token.hash,
-      tokenHint: token.hint,
-      lastSeenAt: now,
-      createdAt: now,
-    });
+    [saved] = await deps.db
+      .insert(homeWidgetInstalls)
+      .values({
+        id: Bun.randomUUIDv7(),
+        orgId,
+        widgetId,
+        userId,
+        deviceId,
+        platform,
+        appVersion: input.appVersion ?? null,
+        osVersion: input.osVersion ?? null,
+        sizePref: input.sizePref ?? null,
+        themePref: input.themePref ?? null,
+        tokenHash: token.hash,
+        tokenHint: token.hint,
+        lastSeenAt: now,
+        createdAt: now,
+      })
+      .returning();
   }
+  if (!saved) throw new NotFoundError("Installation not found", HOME_WIDGET_ERRORS.notFound);
+  const id = saved.id;
   const [routine] = await deps.db.select().from(homeWidgetRoutines).where(eq(homeWidgetRoutines.widgetId, widgetId));
   if (routine && routine.pausedReason === "no_installs") {
     await deps.db
@@ -1097,8 +1088,6 @@ export async function createHomeWidgetInstallation(
     outcome: "done",
   });
   void row;
-  const [saved] = await deps.db.select().from(homeWidgetInstalls).where(eq(homeWidgetInstalls.id, id));
-  if (!saved) throw new NotFoundError("Installation not found", HOME_WIDGET_ERRORS.notFound);
   return { install: installViewOf(saved), token: token.token };
 }
 
@@ -1177,10 +1166,12 @@ export async function setHomeWidgetInstallationPaused(
     );
   if (!found || found.removedAt || found.revokedAt)
     throw new NotFoundError("Installation not found", HOME_WIDGET_ERRORS.notFound);
-  await deps.db
+  const [saved] = await deps.db
     .update(homeWidgetInstalls)
     .set({ pausedAt: paused ? now : null, lastSeenAt: now })
-    .where(eq(homeWidgetInstalls.id, found.id));
+    .where(eq(homeWidgetInstalls.id, found.id))
+    .returning();
+  if (!saved) throw new NotFoundError("Installation not found", HOME_WIDGET_ERRORS.notFound);
   let routinePaused = false;
   let routineResumed = false;
   const [routine] = await deps.db.select().from(homeWidgetRoutines).where(eq(homeWidgetRoutines.widgetId, widgetId));
@@ -1223,8 +1214,6 @@ export async function setHomeWidgetInstallationPaused(
     details: { installId, routinePaused, routineResumed },
     outcome: "done",
   });
-  const [saved] = await deps.db.select().from(homeWidgetInstalls).where(eq(homeWidgetInstalls.id, found.id));
-  if (!saved) throw new NotFoundError("Installation not found", HOME_WIDGET_ERRORS.notFound);
   return { install: installViewOf(saved), routinePaused, routineResumed };
 }
 
@@ -1270,33 +1259,35 @@ export async function snapshotForToken(
   const manifest = widget.manifest as HomeWidgetManifest;
   const needsPerm = needsPermission(manifest);
   const granted = !needsPerm || widget.permission === "granted";
-  const state = await readState(deps, widget.orgId, widget.id);
-  const [answerRow] = await deps.db
-    .select()
-    .from(homeWidgetRequests)
-    .where(
-      and(
-        eq(homeWidgetRequests.widgetId, widget.id),
-        eq(homeWidgetRequests.kind, "ask"),
-        sql`${homeWidgetRequests.answerExpiresAt} > ${now}`,
-        sql`${homeWidgetRequests.answer} is not null`,
-      ),
-    )
-    .orderBy(desc(homeWidgetRequests.createdAt))
-    .limit(1);
-  const [routine] = await deps.db.select().from(homeWidgetRoutines).where(eq(homeWidgetRoutines.widgetId, widget.id));
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const asksToday = await deps.db
-    .select({ id: homeWidgetRequests.id })
-    .from(homeWidgetRequests)
-    .where(
-      and(
-        eq(homeWidgetRequests.widgetId, widget.id),
-        eq(homeWidgetRequests.kind, "ask"),
-        eq(homeWidgetRequests.installId, install.id),
-        sql`${homeWidgetRequests.createdAt} >= ${dayStart}`,
+  const [state, [answerRow], [routine], asksToday] = await Promise.all([
+    readState(deps, widget.orgId, widget.id),
+    deps.db
+      .select()
+      .from(homeWidgetRequests)
+      .where(
+        and(
+          eq(homeWidgetRequests.widgetId, widget.id),
+          eq(homeWidgetRequests.kind, "ask"),
+          sql`${homeWidgetRequests.answerExpiresAt} > ${now}`,
+          sql`${homeWidgetRequests.answer} is not null`,
+        ),
+      )
+      .orderBy(desc(homeWidgetRequests.createdAt))
+      .limit(1),
+    deps.db.select().from(homeWidgetRoutines).where(eq(homeWidgetRoutines.widgetId, widget.id)),
+    deps.db
+      .select({ id: homeWidgetRequests.id })
+      .from(homeWidgetRequests)
+      .where(
+        and(
+          eq(homeWidgetRequests.widgetId, widget.id),
+          eq(homeWidgetRequests.kind, "ask"),
+          eq(homeWidgetRequests.installId, install.id),
+          sql`${homeWidgetRequests.createdAt} >= ${dayStart}`,
+        ),
       ),
-    );
+  ]);
   const schedule = isHomeWidgetSchedule(widget.schedule) ? widget.schedule : "manual";
   const refreshAfter =
     schedule === "manual"
@@ -1332,16 +1323,18 @@ export async function snapshotForToken(
     snapshot.spec = { ...snapshot.spec, blocks: snapshot.spec.blocks?.slice(0, 12) };
     snapshot.data = {};
   }
-  await deps.db
-    .update(homeWidgetInstalls)
-    .set({ lastSeenAt: now, lastSnapshotAt: now })
-    .where(eq(homeWidgetInstalls.id, install.id));
-  if (routine && routine.pausedReason === "inactivity") {
-    await deps.db
-      .update(homeWidgetRoutines)
-      .set({ pausedReason: null, updatedAt: now })
-      .where(eq(homeWidgetRoutines.widgetId, widget.id));
-  }
+  await Promise.all([
+    deps.db
+      .update(homeWidgetInstalls)
+      .set({ lastSeenAt: now, lastSnapshotAt: now })
+      .where(eq(homeWidgetInstalls.id, install.id)),
+    routine && routine.pausedReason === "inactivity"
+      ? deps.db
+          .update(homeWidgetRoutines)
+          .set({ pausedReason: null, updatedAt: now })
+          .where(eq(homeWidgetRoutines.widgetId, widget.id))
+      : Promise.resolve(),
+  ]);
   const etag = `"hw-${widget.specRev}-${state.stateRev}-${widget.permissionRev}-${widget.updatedAt.getTime()}"`;
   return { snapshot, etag };
 }
@@ -2091,24 +2084,26 @@ export async function getHomeWidgetSnapshotForUser(
 ): Promise<{ snapshot: HomeWidgetSnapshot; etag: string }> {
   const row = await ownedRow(deps, userId, orgId, widgetId);
   const spec = displaySpecOf(row);
-  const state = await readState(deps, orgId, widgetId);
   const manifest = row.manifest as HomeWidgetManifest;
   const needsPerm = needsPermission(manifest);
   const granted = !needsPerm || row.permission === "granted";
   const now = nowOf(deps);
-  const [answerRow] = await deps.db
-    .select()
-    .from(homeWidgetRequests)
-    .where(
-      and(
-        eq(homeWidgetRequests.widgetId, widgetId),
-        eq(homeWidgetRequests.kind, "ask"),
-        sql`${homeWidgetRequests.answerExpiresAt} > ${now}`,
-        sql`${homeWidgetRequests.answer} is not null`,
-      ),
-    )
-    .orderBy(desc(homeWidgetRequests.createdAt))
-    .limit(1);
+  const [state, [answerRow]] = await Promise.all([
+    readState(deps, orgId, widgetId),
+    deps.db
+      .select()
+      .from(homeWidgetRequests)
+      .where(
+        and(
+          eq(homeWidgetRequests.widgetId, widgetId),
+          eq(homeWidgetRequests.kind, "ask"),
+          sql`${homeWidgetRequests.answerExpiresAt} > ${now}`,
+          sql`${homeWidgetRequests.answer} is not null`,
+        ),
+      )
+      .orderBy(desc(homeWidgetRequests.createdAt))
+      .limit(1),
+  ]);
   const schedule = isHomeWidgetSchedule(row.schedule) ? row.schedule : "manual";
   const refreshAfter =
     schedule === "manual"

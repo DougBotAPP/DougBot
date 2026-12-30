@@ -198,9 +198,10 @@ async function reachOf(db: Database, actor: Membership, actorId: string, orgId: 
       .orderBy(asc(agents.createdAt), asc(agents.name)),
   ]);
   const member = new Set(mine.map((m) => m.id));
+  const actorRoles = new Set(actor.roleIds);
   const admin = can(actor, "administrator");
   const sees = (c: (typeof rooms)[number]) =>
-    admin || c.visibility === "public" || member.has(c.id) || c.roleIds.some((id) => actor.roleIds.includes(id));
+    admin || c.visibility === "public" || member.has(c.id) || c.roleIds.some((id) => actorRoles.has(id));
   return (role: { id: string; kind: string }) => {
     if (role.kind === "everyone")
       return {
@@ -889,8 +890,9 @@ export async function roleMailLoss(
   const { newRoleMemberMailLoss } = await import("./audience");
   const lost = new Map<string, AgentMailLoss>();
   for (const userId of new Set(userIds)) {
-    if (!(await getMembership(db, userId, orgId, { includeBlocked: true }))) continue;
-    const before = await memberRoleIds(db, orgId, userId);
+    const member = await getMembership(db, userId, orgId, { includeBlocked: true });
+    if (!member) continue;
+    const before = member.roleIds;
     if (before.includes(roleId)) continue;
     for (const m of await newRoleMemberMailLoss(db, orgId, userId, before, [roleId]))
       lost.set(`${m.agentId}:${m.accountId}`, m);

@@ -953,7 +953,9 @@ export async function publishToTaskReaders(
   ).map((r) => r.user_id);
   // The board hears no conversation: a task tied to a DM or a private channel reaches its people on their own topics.
   const named = audience.userIds;
-  for (const userId of new Set([...admins, ...named])) await publishUserEvent(deps.pubsub, orgId, userId, event);
+  await Promise.all(
+    [...new Set([...admins, ...named])].map((userId) => publishUserEvent(deps.pubsub, orgId, userId, event)),
+  );
 }
 
 const announce = (deps: IssueDeps, orgId: string, issue: IssueView, type: "issue.created" | "issue.updated") =>
@@ -2365,8 +2367,9 @@ async function sessionsElsewhere(
         ne(agentRuns.channelId, channelId),
       ),
     );
+  const taskById = new Map(tasks.map((t) => [t.id, t]));
   for (const run of runs) {
-    const task = tasks.find((t) => t.id === run.issueId);
+    const task = run.issueId ? taskById.get(run.issueId) : undefined;
     if (!task) continue;
     // One session in the task's own conversation is the one that will deliver: it wins over any other.
     if (run.channelId === task.conversationChannelId) out.set(task.id, "own");
@@ -2660,8 +2663,12 @@ export async function setIssueAudience(
 ) {
   const { db } = deps;
   const current = await findVisible(db, actor, orgId, { id: issueId });
-  const scope = await chosenScope(db, actor, orgId, audience, peopleOf(await assigneesOfIssue(db, current.id)));
-  const tied = (await tiedPeople(db, [current])).has(current.channelId ?? "");
+  const [currentAssignees, tiedMap] = await Promise.all([
+    audience.mode === "everyone" ? Promise.resolve([]) : assigneesOfIssue(db, current.id),
+    tiedPeople(db, [current]),
+  ]);
+  const scope = await chosenScope(db, actor, orgId, audience, peopleOf(currentAssignees));
+  const tied = tiedMap.has(current.channelId ?? "");
   const unchanged = current.restricted
     ? scope.restricted && sameList(scope.audienceUserIds, current.audienceUserIds)
     : !scope.restricted && !tied;
@@ -2672,11 +2679,13 @@ export async function setIssueAudience(
       )
     : [];
   const changed = [current.id, ...steps.map((s) => s.id)];
-  const stepAssignees = await assigneesOf(
-    db,
-    steps.map((s) => s.id),
-  );
-  const readers = await conversationReaders(db, orgId, changed);
+  const [stepAssignees, readers] = await Promise.all([
+    assigneesOf(
+      db,
+      steps.map((s) => s.id),
+    ),
+    conversationReaders(db, orgId, changed),
+  ]);
   const row = await db.transaction(async (tx) => {
     const [updated] = await tx
       .update(issues)
@@ -2713,11 +2722,13 @@ export async function setIssueAudience(
   });
   await keepFilesWithTask(deps, actor, row, row.artifactIds);
   const still = await conversationReaders(db, orgId, changed);
+  const revoked: Promise<void>[] = [];
   for (const reader of readers) {
     if (still.has(reader)) continue;
     const [channelId, userId] = reader.split(" ") as [string, string];
-    await publishOrgEvent(deps.pubsub, { type: "membership.revoked", orgId, userId, channelId });
+    revoked.push(publishOrgEvent(deps.pubsub, { type: "membership.revoked", orgId, userId, channelId }));
   }
+  if (revoked.length > 0) await Promise.all(revoked);
   await publishOrgEvent(deps.pubsub, {
     type: "org.broadcast",
     orgId,

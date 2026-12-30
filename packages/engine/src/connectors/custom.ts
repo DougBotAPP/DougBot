@@ -384,12 +384,14 @@ export async function listCustomServers(
       ),
     )
     .orderBy(asc(connectorConnections.createdAt));
-  const tools = await toolRows(
-    db,
-    rows.filter((r) => !othersPersonal(r, actorId)).map((r) => r.id),
-  );
+  const [tools, agents] = await Promise.all([
+    toolRows(
+      db,
+      rows.filter((r) => !othersPersonal(r, actorId)).map((r) => r.id),
+    ),
+    personalAgents(db, orgId, rows),
+  ]);
   const grouped = toolsByConnection(tools);
-  const agents = await personalAgents(db, orgId, rows);
   return rows.map((r) => ({
     ...view(r, grouped.get(r.id) ?? [], whole || r.ownerUserId === actorId, actorId),
     ...(r.ownerUserId ? { agentIds: agents.get(r.id) ?? [] } : {}),
@@ -820,6 +822,21 @@ export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection, 
     const current = await tx.select().from(customTools).where(eq(customTools.connectionId, c.id));
     const byName = new Map(current.map((t) => [t.name, t]));
     const seen = new Set<string>();
+    const updates = new Map<
+      string,
+      {
+        id: string;
+        description: string;
+        read_only_hint: boolean | null;
+        destructive_hint: boolean | null;
+        suggested_access: ToolAccess;
+        suggestion_source: SuggestionSource;
+        suggestion_reason: ReasonCode;
+        sensitive: boolean;
+        access: string | null;
+      }
+    >();
+    const inserts: (typeof customTools.$inferInsert)[] = [];
     for (const tool of listed) {
       seen.add(tool.name);
       const old = byName.get(tool.name);
@@ -835,27 +852,27 @@ export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection, 
           cls.sensitive || (tool.destructiveHint === true && (composio !== null || COMPOSIO_META.has(tool.name))),
       };
       if (old) {
-        const free = old.access === "read" || old.access === "write" ? old.access : null;
+        const prev = updates.get(old.id);
+        const curAccess = prev ? prev.access : old.access;
+        const curDestructive = prev ? prev.destructive_hint : old.destructiveHint;
+        const free = curAccess === "read" || curAccess === "write" ? curAccess : null;
         const stricter = free && old.confirmedAt === null && ACCESS.indexOf(cls.level) > ACCESS.indexOf(free);
         // A warning the server did not send when the level was chosen asks again, unlocked: the admin may set it back.
-        const warnedNow = tool.destructiveHint === true && old.destructiveHint !== true;
-        await tx
-          .update(customTools)
-          .set({
-            description,
-            readOnlyHint: tool.readOnlyHint ?? null,
-            destructiveHint: tool.destructiveHint ?? null,
-            ...suggestion,
-            ...(free && (suggestion.sensitive || warnedNow)
-              ? { access: "approval" }
-              : stricter
-                ? { access: cls.level }
-                : {}),
-            removedAt: null,
-          })
-          .where(eq(customTools.id, old.id));
+        const warnedNow = tool.destructiveHint === true && curDestructive !== true;
+        const nextAccess = free && (suggestion.sensitive || warnedNow) ? "approval" : stricter ? cls.level : curAccess;
+        updates.set(old.id, {
+          id: old.id,
+          description,
+          read_only_hint: tool.readOnlyHint ?? null,
+          destructive_hint: tool.destructiveHint ?? null,
+          suggested_access: suggestion.suggestedAccess,
+          suggestion_source: suggestion.suggestionSource,
+          suggestion_reason: suggestion.suggestionReason,
+          sensitive: suggestion.sensitive,
+          access: nextAccess,
+        });
       } else {
-        await tx.insert(customTools).values({
+        inserts.push({
           orgId: c.orgId,
           connectionId: c.id,
           name: tool.name,
@@ -867,6 +884,33 @@ export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection, 
           label: humanize(tool.name).slice(0, 120),
         });
       }
+    }
+    if (updates.size > 0) {
+      await tx.execute(sql`update ${customTools} t set
+        description = v.description,
+        read_only_hint = v.read_only_hint,
+        destructive_hint = v.destructive_hint,
+        suggested_access = v.suggested_access,
+        suggestion_source = v.suggestion_source,
+        suggestion_reason = v.suggestion_reason,
+        sensitive = v.sensitive,
+        access = v.access,
+        removed_at = null
+      from jsonb_to_recordset(${JSON.stringify([...updates.values()])}::jsonb) as v(
+        id uuid,
+        description text,
+        read_only_hint boolean,
+        destructive_hint boolean,
+        suggested_access text,
+        suggestion_source text,
+        suggestion_reason text,
+        sensitive boolean,
+        access text
+      )
+      where t.id = v.id`);
+    }
+    for (let i = 0; i < inserts.length; i += 500) {
+      await tx.insert(customTools).values(inserts.slice(i, i + 500));
     }
     const gone = current.filter((t) => !seen.has(t.name) && !t.removedAt).map((t) => t.id);
     if (gone.length > 0) {
@@ -883,7 +927,8 @@ export async function syncCustomTools(deps: CustomDeps, c: ConnectorConnection, 
 
 /** The server as stored now (a listing may have just changed its icon). */
 async function serverView(db: Database, orgId: string, id: string) {
-  return view(await loadCustom(db, orgId, id), await toolRows(db, [id]));
+  const [c, tools] = await Promise.all([loadCustom(db, orgId, id), toolRows(db, [id])]);
+  return view(c, tools);
 }
 
 /**
@@ -1143,17 +1188,30 @@ export async function saveCustomTools(
   await deps.db.transaction(async (tx) => {
     const asked = input.label.trim();
     const label = asked && asked !== c.label ? await checkLabel(tx, orgId, asked, c) : c.label;
+    const updates = new Map<string, { id: string; access: ToolDecision; label: string; confirm: boolean }>();
     for (const t of input.tools) {
       const row = known.get(t.name);
       if (!row) continue;
-      await tx
-        .update(customTools)
-        .set({
-          access: t.access,
-          label: t.label.trim().slice(0, 120) || row.label,
-          ...(t.confirmed === false ? {} : { confirmedAt: row.confirmedAt ?? now }),
-        })
-        .where(eq(customTools.id, row.id));
+      const prev = updates.get(row.id);
+      updates.set(row.id, {
+        id: row.id,
+        access: t.access,
+        label: t.label.trim().slice(0, 120) || row.label,
+        confirm: (prev?.confirm ?? false) || t.confirmed !== false,
+      });
+    }
+    if (updates.size > 0) {
+      await tx.execute(sql`update ${customTools} t set
+        access = v.access,
+        label = v.label,
+        confirmed_at = case when v.confirm then coalesce(t.confirmed_at, ${now}) else t.confirmed_at end
+      from jsonb_to_recordset(${JSON.stringify([...updates.values()])}::jsonb) as v(
+        id uuid,
+        access text,
+        label text,
+        confirm boolean
+      )
+      where t.id = v.id`);
     }
     await tx
       .update(connectorConnections)
@@ -1347,10 +1405,23 @@ export async function acceptCustomSuggestion(deps: CustomDeps, actorId: string, 
     return { name: t.name, access, label: t.label, confirmed: false };
   });
   const server = await saveCustomTools(deps, actorId, orgId, id, { label: c.label, tools });
-  const grants = await deps.db
-    .select({ agentId: agentScopes.agentId, scope: agentScopes.scope, connectionId: agentScopes.connectionId })
-    .from(agentScopes)
-    .where(eq(agentScopes.orgId, orgId));
+  const [grants, agentRows] = await Promise.all([
+    deps.db
+      .select({ agentId: agentScopes.agentId, scope: agentScopes.scope, connectionId: agentScopes.connectionId })
+      .from(agentScopes)
+      .where(eq(agentScopes.orgId, orgId)),
+    deps.db
+      .select({ id: agents.id, name: agents.name, handle: agents.handle })
+      .from(agents)
+      .where(
+        and(
+          eq(agents.orgId, orgId),
+          isNull(agents.archivedAt),
+          // A personal connection goes on for its person's own agents.
+          c.ownerUserId ? eq(agents.ownerUserId, c.ownerUserId) : undefined,
+        ),
+      ),
+  ]);
   const withAccess = new Set(
     grants
       // "All tools" never covers someone's personal connection.
@@ -1361,17 +1432,6 @@ export async function acceptCustomSuggestion(deps: CustomDeps, actorId: string, 
       )
       .map((g) => g.agentId),
   );
-  const agentRows = await deps.db
-    .select({ id: agents.id, name: agents.name, handle: agents.handle })
-    .from(agents)
-    .where(
-      and(
-        eq(agents.orgId, orgId),
-        isNull(agents.archivedAt),
-        // A personal connection goes on for its person's own agents.
-        c.ownerUserId ? eq(agents.ownerUserId, c.ownerUserId) : undefined,
-      ),
-    );
   return {
     server,
     agentsWithoutAccess: agentRows.filter((a) => !withAccess.has(a.id)),
