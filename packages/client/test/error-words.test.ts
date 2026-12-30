@@ -439,7 +439,6 @@ const PLAIN_LINE = new Set([
   "local_app.schema_conflict",
   "local_app.storage_full",
   "local_app.unapproved_field",
-  // Only an API manifest override or another agent can add a tool. The save UI sends the artifact as is.
   "local_app.uses_not_declared",
   "promise.bad_day",
   "promise.bad_time",
