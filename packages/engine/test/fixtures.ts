@@ -206,6 +206,7 @@ export const { setup, perTest: setupEach } = databaseFixture(buildFixture);
 async function buildFixture(
   { db, close }: TestDatabase,
   options: {
+    orgContext?: string;
     reply?: Parameters<typeof createFakeProvider>[0];
     budgetNanoUsd?: number | null;
     /** How long a call waits for others in flight near a usage cap (`ModelGatewayDeps.capHoldWaitMs`). */
@@ -308,7 +309,7 @@ async function buildFixture(
   const owner = await addUser(db, "ana");
   const { organization: org, general } = await createOrganization(db, owner.id, {
     name: "Acme",
-    context: "Acme builds rockets.",
+    context: options.orgContext ?? "Acme builds rockets.",
   });
   // Every workspace comes with its right hand (ADR 0137); the tests about it keep it, the others count only theirs.
   if (!options.rightHand) await db.delete(schema.agents).where(eq(schema.agents.orgId, org.id));

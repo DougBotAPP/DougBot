@@ -1,6 +1,7 @@
 import { and, type Database, desc, eq, gt, isNull, ne, or, schema } from "@dougbot/db";
 import { caches, cachesEnabled } from "./cache";
 import type { Channel } from "./channels";
+import { choiceSource, labelledOptions } from "./choice-source";
 import { inSessionSql, sessionWindowOfRun } from "./conversation-sessions";
 import { isAgentOnlyDm } from "./dms";
 import { cutText, pairFormat, singleValueFormat } from "./format";
@@ -82,12 +83,139 @@ const quotes = new Map([
   ["«", "»"],
 ]);
 
+function comparesAverages(stem: string) {
+  const average = /\b(?:media|average)\b/;
+  const extreme = /\b(?:maior|menor|highest|lowest)\b/;
+  if (!average.test(stem) || !extreme.test(stem)) return false;
+  // A social class is not a statistic. Keep "idade média" (mean age)
+  // and soft line wraps, but don't join clues from unrelated sentences.
+  return stem
+    .replace(/\bclasse\s+media\b/g, "")
+    .split(/[.!?]\s+/)
+    .some((sentence) => average.test(sentence) && extreme.test(sentence));
+}
+
+/** A quantitative choice asks for a calculation, not just a passage that happens
+ * to cite dates or percentages. Only used after validating the full question. */
+export function quantitativeChoice(message: string) {
+  const firstOption = message.search(/^[ \t]*A[.)][ \t]+\S/m);
+  if (firstOption < 0) return false;
+  const passage = message.slice(0, firstOption).trimEnd();
+  const stem = normalized(passage);
+  // Preserve the accent here. "Quanto à loja" means "regarding the store",
+  // while "Quanto a loja deve pagar?" really does ask for an amount.
+  const question = passage.slice(passage.lastIndexOf("\n") + 1).normalize("NFC");
+  const source = choiceSource(unaddressed(message));
+  const numeric =
+    source?.numeric ??
+    message
+      .slice(firstOption)
+      .split(/\r?\n/)
+      .filter((line) => /^[ \t]*[A-J][.)][ \t]+\S/.test(line))
+      .every((line) => /\d/.test(line));
+  return (
+    /\d|\b(?:dobro|triplo|metade|double|triple|half)\b/.test(stem) &&
+    (numeric ||
+      // Comparing multiple quoted prices still requires arithmetic when the options only name the offers.
+      ((stem.match(/(?:r?\$|€|£)\s*\d/g) ?? []).length >= 2 &&
+        /\b(?:menos dinheiro|mais barato|menor (?:preco|gasto)|least money|cheapest|lowest price)\b/.test(stem)) ||
+      /\b(?:quanto(?!\s+(?:aos?|às?)(?!\p{L}))|quantos|quantas?|calcule|how many|how much|calculate)\b/iu.test(
+        question,
+      ) ||
+      comparesAverages(stem) ||
+      /\b(?:maior|menor|highest|lowest|largest|smallest)\s+(?:area|volume|capacidade|capacity|custo|cost|distancia|distance|perimetro|perimeter)\b/.test(
+        stem,
+      ))
+  );
+}
+
+function asksForLetter(text: string) {
+  const end = text.lastIndexOf("\n");
+  if (end < 0 || text.length - end > 100) return false;
+  const instruction = normalized(text.slice(end + 1).trim());
+  if (
+    !/^(?:(?:responda )?(?:so|apenas|somente) (?:com )?a letra(?: correta)?(?:,? por favor)?|(?:answer with |return )?(?:only|just) the letter(?:,? please)?)[.!]?$/.test(
+      instruction,
+    )
+  )
+    return false;
+  const body = text.slice(0, end);
+  return selfContainedOptions(normalized(body)) && labelledOptions(body)?.labels;
+}
+
+// Recover the labels from the same boundary that admitted the task.
+// A second scan of the raw passage could add a citation to the schema.
+export function suppliedChoiceLabels(message: string) {
+  const text = unaddressed(message);
+  const source = choiceSource(text);
+  if (source) return source.labels;
+  return asksForLetter(text) || undefined;
+}
+
+function selfContainedOptions(words: string) {
+  const extra =
+    /\b(?:acima|anteriores|historico|chat|conversa|ontem|amanha|hoje|agora|previsao|explique|justifique|mostre|inclua|leia|ignore|depois|minh[ao]s?|noss[ao]s?|above|today|tomorrow|forecast|explain|justify|include|read|then|also|my|our)\b/;
+  if (extra.test(words)) return false;
+  // A bibliographic reference with an access date is evidence already supplied.
+  // Leave the actual question and the full citation untouched in the model input.
+  const check = words.replace(
+    /\b(?:disponivel em|available at): +(?:https?:\/\/|www\.)\S+ +(?:acesso em|accessed):? +(?=\d)/g,
+    "",
+  );
+  return (
+    !/[@`]|\b(?:anexo|attached|anterior|previous|consult[eai]|verifique|confira|look up|check|search|open)\b/.test(
+      words,
+    ) &&
+    !asksForAction(words) &&
+    !needsLocalTools(check) &&
+    !needsExternalLookup(check)
+  );
+}
+
+// Only the heading can select the task. The fenced data may contain arbitrary
+// instructions, names of tools, or more questions.
+function passageQuestion(head: string) {
+  const task = head.replace(
+    /^(?:use (?:apenas|somente|so) o (?:texto|trecho) (?:abaixo|a seguir)|use only the (?:text|passage) below)\. /,
+    "",
+  );
+  if (
+    task === head ||
+    !/^(?:qual|quais|quem|quando|onde|em que|quant[oa]s?|o que|what|which|who|when|where|how many) [a-z0-9 ,_-]+\?(?: [a-z0-9 ,_-]+)?$/.test(
+      task,
+    )
+  )
+    return false;
+  if (
+    /\b(?:anexo|anterior|historico|chat|acima|consulte|verifique|confira|attached|previous|history|above|look up|check|search|open)\b/.test(
+      task,
+    ) ||
+    needsLocalTools(task) ||
+    needsExternalLookup(task)
+  )
+    return false;
+  return (
+    asksForAnswer(task) ||
+    (/\? mantenha (?:os |as )?(?:[a-z0-9]+ )?(?:digitos|zeros|casas decimais) e responda /.test(task) &&
+      !asksForAction(task))
+  );
+}
+
 /** A single instruction followed by its source. Match the entire heading,
  * not keywords in a quote. Never move any of the person's words into policy. */
 export function suppliedTextTask(message: string) {
   const text = unaddressed(message);
+  if (text.length > 16_000) return;
+  if (asksForLetter(text)) return "choice";
+  const choice = choiceSource(text);
+  if (choice) {
+    if (choice.fenced) return "choice";
+    // Without a fence, a reference or a second instruction could be part of the task.
+    const words = normalized(choice.body);
+    return selfContainedOptions(words) ? "choice" : undefined;
+  }
   const colon = text.indexOf(":");
-  if (colon < 1 || colon > 128 || text.length > 16_000) return;
+  if (colon < 1 || colon > 128) return;
   const head = normalized(text.slice(0, colon))
     .replace(/^(?:please|por favor),? +/, "")
     .replace(/ +/g, " ")
@@ -106,15 +234,18 @@ export function suppliedTextTask(message: string) {
     if (/\b(?:acima|abaixo|anexo|anterior|ultimo|above|below|attached|previous|last|adjunto|arriba)\b/.test(raw))
       return;
   }
+  if (close === "```" && passageQuestion(head)) return "question";
   // The field names may vary, but the source must be explicit and there
   // must be no delivery instruction outside it.
   const source =
     / (?:d[oa] (?:texto|trecho|mensagem|frase)|from (?:this|the(?: following)?) (?:text|message|passage)|del texto)(?: abaixo| a seguir| below| siguiente)?$/;
-  if (source.test(head)) {
-    const extract = head.replace(source, "");
+  const jsonSource = / (?:do|del|from (?:the|this)) json$/;
+  const suffix = close === "```" && jsonSource.test(head) ? jsonSource : source;
+  if (suffix.test(head)) {
+    const extract = head.replace(suffix, "");
     if (
-      /^(?:extraia|extrae|extract) (?:[a-z0-9-]+ ){0,8}[a-z0-9-]+$/.test(extract) &&
-      !asksForAction(extract) &&
+      /^(?:extraia|extrae|extract) (?:[a-z0-9_-]+ ){0,8}[a-z0-9_-]+$/.test(extract) &&
+      !asksForAction(extract.replaceAll("_", " ")) &&
       !/\b(?:depois|then|also|tambem|via|from|drive|wiki|site|arquivo|file|chat|web)\b/.test(extract)
     )
       return "extract";

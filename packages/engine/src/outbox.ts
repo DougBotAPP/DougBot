@@ -492,12 +492,11 @@ export async function failJob(
   }
   const final = !options.retryable || job.attempts >= job.maxAttempts;
   const normal = now.getTime() + retryDelayMs(job.attempts);
-  // A 429 can arrive just before a quota window resets. Don't spend attempts while it is still closed.
+  // A temporary quota window keeps the ordinary queue cap. On HTTP 503,
+  // respect the service's minimum wait even during longer outages.
   const announced = error instanceof ProviderError ? error.retryNotBefore : undefined;
-  const next =
-    announced && Number.isFinite(announced)
-      ? Math.max(normal, Math.min(announced, now.getTime() + Math.max(...RETRY_BACKOFF_MS)))
-      : normal;
+  const limit = said.lastErrorStatus === 503 ? 8.64e15 : now.getTime() + Math.max(...RETRY_BACKOFF_MS);
+  const next = announced && Number.isFinite(announced) ? Math.max(normal, Math.min(announced, limit)) : normal;
   await db
     .update(outbox)
     .set(

@@ -15,6 +15,11 @@ const entry = { id: "first", origin: "app" as const, authorType: "person" as con
 const select = (text: string, ask = question) => tableLookup(ask, [{ ...entry, body: text }], "now")?.body;
 
 test("one literal record and column, including adjacent keys and different separators", () => {
+  const fromApp = { ...entry, meta: { clientId: crypto.randomUUID() } };
+  expect(tableLookup(question, [fromApp], "now")?.body).toBe(select(body));
+  expect(
+    tableLookup(question, [{ ...fromApp, meta: { ...fromApp.meta, replyTo: { messageId: "earlier" } } }], "now"),
+  ).toBeUndefined();
   for (const sep of [";", ",", "\t", "|"]) {
     const text = `${body.replaceAll(";", sep).replaceAll("\n", "\r\n")}\r\n`;
     const view = select(text);

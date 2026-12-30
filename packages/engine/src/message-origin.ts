@@ -21,6 +21,11 @@ export const ownTyped = (m: {
   meta?: Record<string, unknown> | null;
 }): boolean => m.authorType === "person" && !markedOutside(m.meta) && m.origin === "app";
 
+/** The apps' resend key adds no content. Any other metadata may change what the words refer to. */
+export function plainTextMeta(meta?: Record<string, unknown> | null) {
+  return !meta || Object.keys(meta).every((key) => key === "clientId" && typeof meta.clientId === "string");
+}
+
 /** `ownTyped` as SQL, over `messages` or an alias of it (`m`). */
 export const ownTypedSql = (alias?: string): SQL => {
   const [authorType, origin, meta] = alias

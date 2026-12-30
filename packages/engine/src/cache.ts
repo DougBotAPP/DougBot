@@ -272,6 +272,8 @@ export const caches = {
   channelLatest: new TtlCache<MessageView[]>(120_000, 500, true, uuidKey),
   /** Recently inserted/read messages (`orgId:messageId`), invalidated on edits/deletes/meta updates. */
   recentMessages: new TtlCache<unknown>(30_000, 4000, true, uuidKey),
+  /** Body digest of a fully parsed table or field request. Never holds an answer or a decision about guidance. */
+  localRequestBodies: new TtlCache<string>(30_000, 4000),
   /** User display names (`userId` -> name | null), invalidated on user profile updates. */
   userNames: new TtlCache<string | null>(60_000, 4000),
   /** User app locales (`userId` -> locale | null), invalidated on `setMyLocale`. */

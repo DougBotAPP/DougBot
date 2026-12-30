@@ -48,7 +48,7 @@ test("7236781406 unusable hints cannot erase a valid deadline or create one on t
 });
 
 const transports = ["HTTP", "list", "error", "interaction.completed"] as const;
-async function failure(transport: (typeof transports)[number], error: object, header: string) {
+async function failure(transport: (typeof transports)[number], error: object, header: string, status = 429) {
   const http = transport === "HTTP" || transport === "list";
   const event =
     transport === "error"
@@ -57,7 +57,7 @@ async function failure(transport: (typeof transports)[number], error: object, he
   const body = http
     ? JSON.stringify(transport === "list" ? [{ error }] : { error })
     : `data: ${JSON.stringify(event)}\n\n`;
-  const response = new Response(body, { status: http ? 429 : 200, headers: { "Retry-After": header } });
+  const response = new Response(body, { status: http ? status : 200, headers: { "Retry-After": header } });
   const provider = createGeminiProvider({ fetch: Object.assign(async () => response, { preconnect() {} }) });
   const result = await provider
     .stream(
@@ -110,5 +110,26 @@ test("466b8cd811 malformed violation metadata cannot hide a valid 429 or its ren
       expect(error.retryNotBefore).toBe(daily ? undefined : now + 30_000);
       expect(error.quota).toEqual(daily ? { retryAt: now + 30_000 } : undefined);
     }
+  }
+});
+
+test("an HTTP 503 before streaming respects the longest service delay without treating it as quota", async () => {
+  for (const transport of ["HTTP", "list"] as const) {
+    for (const [header, seconds] of [
+      ["0", 8],
+      ["9", 9],
+    ] as const) {
+      const error = await failure(
+        transport,
+        { message: "Retry in 4s.", details: [{ retryDelay: "7.5s" }] },
+        header,
+        503,
+      );
+      expect(error).toMatchObject({ status: 503, retryable: true });
+      expect(error.retryNotBefore).toBe(now + seconds * 1000);
+      expect(error.quota).toBeUndefined();
+    }
+    expect((await failure(transport, {}, "", 503)).retryNotBefore).toBeUndefined();
+    expect((await failure(transport, {}, "9", 500)).retryNotBefore).toBeUndefined();
   }
 });

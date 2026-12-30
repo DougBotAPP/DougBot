@@ -1,6 +1,7 @@
 import { looksLikeSecret } from "../context/items";
 import { redactForReview } from "../context/memory-review-prompt";
 import { singleValueFormat } from "../format";
+import { plainTextMeta } from "../message-origin";
 import { normalOf } from "../search-normalization";
 import { SECRET_WORDS } from "../tool-detail";
 import { comparesRecords } from "../tool-loading";
@@ -57,7 +58,7 @@ export function tableLookup<T extends Entry>(question: string, history: readonly
   if (
     source?.authorType !== "person" ||
     source.origin !== "app" ||
-    Object.keys(source.meta ?? {}).length ||
+    !plainTextMeta(source.meta) ||
     source.body.length < 1500 ||
     source.body.length > 100_000
   )

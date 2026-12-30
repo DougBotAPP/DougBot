@@ -19,3 +19,11 @@
 - Self-host stays one container + Postgres.
 - Handlers must be idempotent (a job can run twice after a lease expiry). Ours are: runs are unique per (trigger, agent) and the run state machine uses compare-and-set.
 - If Cloud ever needs more throughput: tune batch size, adopt pg-boss, or add a Redis-backed adapter switched on by an env var (ADR 0002). The `outbox` contract stays.
+
+### Provider deadlines
+
+Gemini can give a minimum wait with an HTTP 503 before streaming. Queue
+the same job for the later of the normal backoff and the provider deadline,
+even if the service asks for more than three hours. This can delay a direct
+reply during an outage. Rate limits keep their own cap and daily quota
+still follows its renewal time. The attempt budget stays the same.
