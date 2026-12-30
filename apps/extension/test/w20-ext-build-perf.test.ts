@@ -218,9 +218,9 @@ describe("extension HTML color-scheme and font preloads", () => {
   const expectedFonts = ["fonts/inter-latin-wght-normal.woff2", "fonts/manrope-latin-wght-normal.woff2"];
   const fontSources: Record<string, string> = {
     "fonts/inter-latin-wght-normal.woff2":
-      "apps/web/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
+      "apps/extension/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
     "fonts/manrope-latin-wght-normal.woff2":
-      "apps/web/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2",
+      "apps/extension/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2",
   };
   const buildScript = readFileSync(join(REPO_ROOT, "apps/extension/scripts/build.ts"), "utf8");
 

@@ -31,18 +31,16 @@ afterEach(async () => {
 
 interface SqlSpy {
   queries: string[];
-  rttMs: number;
   reset(): void;
   restore(): void;
 }
 
-/** Wraps PGlite's client query method to count executed SQL and optionally simulate concurrent network RTT. */
+/** Wraps PGlite's client query method to record every SQL statement. */
 function attachSqlSpy(db: unknown): SqlSpy {
   const client = (db as { $client: { query: (...args: unknown[]) => Promise<unknown> } }).$client;
   const orig = client.query.bind(client);
   const spy: SqlSpy = {
     queries: [],
-    rttMs: 0,
     reset() {
       spy.queries.length = 0;
     },
@@ -52,16 +50,9 @@ function attachSqlSpy(db: unknown): SqlSpy {
   };
   client.query = async (...args: unknown[]) => {
     spy.queries.push(String(args[0] ?? ""));
-    if (spy.rttMs > 0) await Bun.sleep(spy.rttMs);
     return orig(...args);
   };
   return spy;
-}
-
-function median(values: number[]) {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
 }
 
 const personActor = (userId: string): WikiActor => ({ type: "person", userId });
@@ -288,7 +279,7 @@ describe("retrieveWikiForRun fast path and visibility parity", () => {
     expect(noRequester.held).toBe(false);
   });
 
-  test("simulated DB RTT benchmark confirms parallel open wiki fast path", async () => {
+  test("open wiki lookups need at most two queries and no reader", async () => {
     f = await setup();
     const deps = wikiDeps();
     const owner = personActor(f.owner.id);
@@ -316,26 +307,20 @@ describe("retrieveWikiForRun fast path and visibility parity", () => {
     });
 
     const spy = attachSqlSpy(f.db);
-    spy.rttMs = 10;
     try {
-      const samples: number[] = [];
       for (let i = 0; i < 5; i++) {
         spy.reset();
-        const t0 = performance.now();
         const res = await retrieveWikiForRun(deps, {
           orgId: f.org.id,
           text: "veja [[Guia de Deploy]]",
           reader: async () => {
-            await Bun.sleep(10);
-            return { type: "agent", agentId: f.agent.id, requestedByUserId: f.owner.id, channelId: f.general.id };
+            throw new Error("Open pages do not require a reader");
           },
         });
-        samples.push(performance.now() - t0);
+        expect(spy.queries.length).toBeLessThanOrEqual(2);
         expect(res.pageIds).toHaveLength(2);
         expect(visibilityQueries(spy.queries)).toHaveLength(0);
       }
-      // 2 RTT hops (~20ms) instead of 5 serial hops (~50-60ms).
-      expect(median(samples)).toBeLessThan(40);
     } finally {
       spy.restore();
     }
@@ -584,15 +569,9 @@ describe("speakersOf caching and retrieveForRun post-search fast path", () => {
         personIds: [ana.id],
       });
 
-      // Measure warm run with 10ms simulated DB RTT.
-      spy.rttMs = 10;
-      const samples: number[] = [];
       let lastRes: Awaited<ReturnType<typeof retrieveForRun>> | undefined;
-      let usersSqlCount = -1;
-      let messagesSqlCount = -1;
       for (let i = 0; i < 5; i++) {
         spy.reset();
-        const t0 = performance.now();
         lastRes = await retrieveForRun(f.context, {
           orgId: f.org.id,
           agentId: f.agent.id,
@@ -600,9 +579,10 @@ describe("speakersOf caching and retrieveForRun post-search fast path", () => {
           text: "como fazer o deploy da northwind?",
           personIds: [ana.id],
         });
-        samples.push(performance.now() - t0);
-        usersSqlCount = tableQueries(spy.queries, "users").length;
-        messagesSqlCount = tableQueries(spy.queries, "messages").length;
+        // Bound each warm retrieval directly. Wall time includes unrelated load on parallel CI workers.
+        expect(spy.queries.length).toBeLessThanOrEqual(3);
+        expect(tableQueries(spy.queries, "users")).toHaveLength(0);
+        expect(tableQueries(spy.queries, "messages").length).toBeLessThanOrEqual(2);
       }
 
       expect(lastRes).toBeDefined();
@@ -618,10 +598,6 @@ describe("speakersOf caching and retrieveForRun post-search fast path", () => {
       expect(lastRes?.text).not.toContain("900 mil");
       expect(lastRes?.text).not.toContain("X999");
       expect(lastRes?.text).not.toContain("Segredo Bia");
-      // Warm cache: 0 users SQL queries and at most 1 batched messages check (all items already checked in stage 1!).
-      expect(usersSqlCount).toBe(0);
-      expect(messagesSqlCount).toBeLessThanOrEqual(2);
-      expect(median(samples)).toBeLessThan(65);
 
       // Empty-text run collapses static + often DM checks and warm speakers into a single parallel hop (1 messages SQL, 0 users SQL).
       spy.reset();
