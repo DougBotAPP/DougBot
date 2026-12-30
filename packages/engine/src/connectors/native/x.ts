@@ -1,5 +1,14 @@
 import type { ConnectionSecret } from "../connections";
-import { json, type NativeCall, NativeError, type NativeService, type NativeTool, pageSize, str } from "./types";
+import {
+  json,
+  type NativeCall,
+  NativeError,
+  type NativeService,
+  type NativeTool,
+  pageSize,
+  pathPart,
+  str,
+} from "./types";
 
 /**
  * X (ADR 0170): posts on the account a person signed in with, through this server's X app (OAuth 2.0 with PKCE, the
@@ -222,7 +231,7 @@ const tools: Record<string, NativeTool> = {
       const page = await xCall(
         call,
         "GET",
-        `/2/tweets/${str(input.id)}?${POST_FIELDS}&expansions=author_id&user.fields=username`,
+        `/2/tweets/${pathPart(input.id)}?${POST_FIELDS}&expansions=author_id&user.fields=username`,
       );
       return { ...json(page), costNanoUsd: readCost(page) };
     },
@@ -262,7 +271,7 @@ const tools: Record<string, NativeTool> = {
       const user = await xCall(
         call,
         "GET",
-        `/2/users/by/username/${name}?user.fields=description,public_metrics,created_at,verified`,
+        `/2/users/by/username/${pathPart(name)}?user.fields=description,public_metrics,created_at,verified`,
       );
       return { ...json(user.data ?? null), costNanoUsd: count(user.data) * X_PRICES.userRead };
     },
@@ -324,7 +333,7 @@ const tools: Record<string, NativeTool> = {
       const user = await xCall<{ data?: { id?: string; username?: string } }>(
         call,
         "GET",
-        `/2/users/by/username/${name}`,
+        `/2/users/by/username/${pathPart(name)}`,
       );
       const id = user.data?.id;
       if (!id) return { content: `No X account is @${name}: nothing was sent.`, isError: true };
@@ -347,7 +356,7 @@ const tools: Record<string, NativeTool> = {
     input: { properties: { id: idInput }, required: ["id"] },
     most: () => X_PRICES.delete,
     async run(input, call) {
-      await xCall(call, "DELETE", `/2/tweets/${str(input.id)}`, undefined, true);
+      await xCall(call, "DELETE", `/2/tweets/${pathPart(input.id)}`, undefined, true);
       return { content: "Deleted.", costNanoUsd: X_PRICES.delete };
     },
   },

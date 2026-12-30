@@ -15,7 +15,14 @@ import {
 } from "./records";
 import { checkSlugAvailability } from "./releases";
 import { appHtmlHash, scanApp, validateAppManifest, versionManifest } from "./scan";
-import { getLocalApp, type LocalAppsDeps, requireVisibleApp, saveLocalApp } from "./service";
+import {
+  getLocalApp,
+  type LocalAppsDeps,
+  requireAgentUses,
+  requireAppPublisher,
+  requireVisibleApp,
+  saveLocalApp,
+} from "./service";
 import { pruneRevisions } from "./sync";
 import {
   type AppDbAggregateInput,
@@ -490,6 +497,8 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
         "edits" in change
           ? priorManifest
           : validateAppManifest(change.manifest === undefined ? priorManifest : change.manifest);
+      if (appRow.agentId && appRow.agentId !== ctx.agentId)
+        requireAgentUses(nextManifest.uses ?? [], priorManifest.uses ?? []);
       const report = scanApp(html, nextManifest, site?.visibility ?? "private", new Date().toISOString());
 
       if ("html" in change) await syncAppCollections(tx, ctx.orgId, appId, "draft", nextManifest);
@@ -659,6 +668,8 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
         let appView: Awaited<ReturnType<typeof getLocalApp>> | null = null;
         if (personId) {
           appView = await getLocalApp(localAppsDepsOf(ctx), personId, ctx.orgId, appId);
+          // What its visitors ran into is for who publishes it, as on the app's own page.
+          if (part === "errors") await requireAppPublisher(localAppsDepsOf(ctx), personId, ctx.orgId, appId);
         } else {
           await agentCanAccessApp(ctx, appId);
         }
@@ -859,6 +870,8 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
         let principal: AppPrincipal;
         if (personId) {
           await requireVisibleApp(localAppsDepsOf(ctx), personId, ctx.orgId, appId, "read");
+          // The app's real data, its inbox included, is for who publishes it, as on the app's own page.
+          if (env === "live") await requireAppPublisher(localAppsDepsOf(ctx), personId, ctx.orgId, appId);
           principal = {
             kind: "member",
             appUserId: personId,

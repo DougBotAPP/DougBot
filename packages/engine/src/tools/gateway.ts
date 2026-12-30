@@ -206,7 +206,11 @@ const policyBlock = (content: string, data: Record<string, unknown>): ToolOutput
   data,
 });
 
-function destinationBlock(guardrails: WorkspaceGuardrailsConfig, tool: ToolDefinition, input: Record<string, unknown>) {
+export function destinationBlock(
+  guardrails: WorkspaceGuardrailsConfig,
+  tool: Pick<ToolDefinition, "name" | "scope">,
+  input: Record<string, unknown>,
+) {
   if (guardrails.domains.mode !== "off") {
     const urls = extractUrlsFromToolInput(tool.name, input);
     const verdict = urls.length > 0 ? checkDomainPolicy(urls, guardrails.domains) : null;

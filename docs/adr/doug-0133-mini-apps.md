@@ -34,10 +34,15 @@ All four tables are registered in `RESET_ERASES` (`packages/engine/src/workspace
   - **State methods** (`dougbot/state/get`, `dougbot/state/set`, `dougbot/state/keys`) store per-user JSON state and reject secret-looking keys or credential patterns (`SECRET_NAME` and `redactCommon`).
   - **Connector methods** (`dougbot/connectors/list`, `dougbot/connectors/call`) never return tokens, headers, or `serverUrl`. Calls require:
     1. Explicit `<connector>:<tool>` declaration in the active version's `uses` manifest.
-    2. An active team connection (`owner_user_id IS NULL`) or the calling user's own personal connection (`owner_user_id = userId`)—never another member's personal connection.
-    3. Agent scope grant verification when the mini-app originated from an agent (`grantedScopeKeys`).
-    4. Write tools require recent user click engagement (`engaged === true`) inside the frame; sensitive/destructive/open-ended tools (delete, send, pay, publish, deploy, merge, raw SQL/GraphQL) are always refused so mini-apps never bypass human approvals.
-    5. Per-app and per-connector rate limiting, payload/result size truncation (`fitResult`), upstream timeout, secret masking on outputs and errors (`maskValues` + `redactCommon`), and `audit_log` recording (`local_app.rpc`).
+    2. A tool the agents' own gate knows: on a catalog connector, one our catalog lists; on a custom server, one an admin classified and the server still lists. Anything else is `tool_unavailable`: no level is ever guessed from a tool's name.
+    3. An active team connection (`owner_user_id IS NULL`), or the calling user's own (`owner_user_id = userId`) when they saved the mini-app and its agent holds a grant on it. Opening a colleague's mini-app never uses the viewer's own account, since what the page does is its author's.
+    4. The originating agent's grants and denials, by the tool names its page shows, while it is active. A mini-app a person made without an agent uses the team's connections only while that person may manage them (`manage_connectors`), and never a mailbox's scopes (`isPrivateConnectorScope`), which need an agent's explicit grant.
+    5. Write tools require a role that may post and a recent user click (`engaged === true`) inside the frame. Tools that ask a person are always refused, so mini-apps never bypass human approvals: sensitive, destructive and open-ended ones (delete, send, pay, publish, deploy, merge, raw SQL/GraphQL), and drafts a person sends from a card (doug-0140).
+    6. The server's monthly cap and the workspace's connector budget, each call counted as an agent's is.
+    7. The workspace's own rules on an agent's call: its standing and kill switch, allowed domains and recipients, DLP, mandatory approvals, an agent that asks before every change, the data catalog's classification and an agent's repositories. What would wait for a person is refused, and a classified source answers masked. Arguments to our own connectors are checked against the tool's schema, and a Drive file goes out only if both the viewer and the page's author can open it.
+    8. Per-app and per-connector rate limiting, payload/result size truncation (`fitResult`), upstream timeout, secret masking on outputs and errors (`maskValues` + `redactCommon`), and `audit_log` recording (`local_app.rpc`).
+
+- An app an agent made runs on that agent's grants, so only that agent adds connected tools to its `uses`. An agent asked by someone who can't publish an app reads neither its live data nor its visitors' errors.
 
 ### 4. Standalone windows and Electron desktop integration
 

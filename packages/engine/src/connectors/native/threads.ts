@@ -8,6 +8,7 @@ import {
   type NativeToken,
   type NativeTool,
   pageSize,
+  pathPart,
   str,
 } from "./types";
 
@@ -171,7 +172,7 @@ const tools: Record<string, NativeTool> = {
     input: { properties: { id: idInput, limit: limitInput }, required: ["id"] },
     external: true,
     async run(input, call) {
-      const page = await threadsCall<{ data?: unknown[] }>(call, "GET", `/${str(input.id)}/replies`, {
+      const page = await threadsCall<{ data?: unknown[] }>(call, "GET", `/${pathPart(input.id)}/replies`, {
         fields: `${POST_FIELDS},hide_status`,
         limit: String(pageSize(input.limit)),
       });
@@ -198,7 +199,7 @@ const tools: Record<string, NativeTool> = {
       const page = await threadsCall<{ data?: unknown[] }>(
         call,
         "GET",
-        id ? `/${id}/insights` : "/me/threads_insights",
+        id ? `/${pathPart(id)}/insights` : "/me/threads_insights",
         { metric: id ? "views,likes,replies,reposts,quotes" : "views,likes,replies,reposts,quotes,followers_count" },
       );
       return json(page.data ?? []);
@@ -226,7 +227,7 @@ const tools: Record<string, NativeTool> = {
     },
     async run(input, call) {
       const hide = input.hide !== false;
-      await threadsCall(call, "POST", `/${str(input.id)}/manage_reply`, { hide: String(hide) }, true);
+      await threadsCall(call, "POST", `/${pathPart(input.id)}/manage_reply`, { hide: String(hide) }, true);
       return { content: hide ? "Hidden." : "Shown again." };
     },
   },
@@ -234,7 +235,7 @@ const tools: Record<string, NativeTool> = {
     description: "Delete one of the account's posts. It can't be undone; Threads allows 100 deletes a day.",
     input: { properties: { id: idInput }, required: ["id"] },
     async run(input, call) {
-      await threadsCall(call, "DELETE", `/${str(input.id)}`, {}, true);
+      await threadsCall(call, "DELETE", `/${pathPart(input.id)}`, {}, true);
       return { content: "Deleted." };
     },
   },

@@ -1,11 +1,13 @@
 import { createMemoryRateLimiter, type KeyWrapper, type RateLimiter, redactCommon } from "@dougbot/adapters";
 import { and, type Database, eq, schema } from "@dougbot/db";
-import { type ArtifactDeps, fileBytesOf } from "../artifacts";
+import { getAgent } from "../agents";
+import { type ArtifactActor, type ArtifactDeps, fileBytesOf } from "../artifacts";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { connectorKeyOf, countToolCall } from "../connector-usage";
 import { CONNECTOR_CATALOG, connectorScope } from "../connectors/catalog";
-import { actionLevel, classifyByRules, openEnded } from "../connectors/classify";
-import type { ComposioConnectors } from "../connectors/composio";
+import { actionLevel, openEnded } from "../connectors/classify";
+import { type ComposioConnectors, composioServiceOf } from "../connectors/composio";
 import {
   activeConnections,
   type ConnectionSecret,
@@ -17,14 +19,31 @@ import {
   secretHeaders,
   toolPrefixOfConnection,
 } from "../connectors/connections";
-import { COMPOSIO_ANY_ACTION, COMPOSIO_EXECUTOR, customScope, isCustom } from "../connectors/custom";
-import { connectOverHttp, type McpConnect, type McpSession } from "../connectors/mcp";
+import { COMPOSIO_ANY_ACTION, COMPOSIO_EXECUTOR, classifiedTools, customScope, isCustom } from "../connectors/custom";
+import { connectOverHttp, exposedToolName, type McpConnect, type McpSession } from "../connectors/mcp";
+import { nativeCallCapped } from "../connectors/native";
 import { oauthCovers } from "../connectors/native/oauth-scopes";
 import { NATIVE_SERVICES } from "../connectors/native/services";
 import { type NativeCall, NativeError } from "../connectors/native/types";
+import { composioAction } from "../connectors/presets";
+import { sha256 } from "../crypto";
+import { asksForAccess, catalogEntryOf, getDataCatalog, maskCatalogResult, masksResults } from "../data-catalog";
+import {
+  formatGuardrailPauseMessage,
+  GUARDRAIL_AUDIT_ACTIONS,
+  getGuardrailsConfig,
+  guardrailPauseOf,
+} from "../guardrails";
+import { matchesMandatoryApproval, scanDlpInput, shouldScanToolForDlp } from "../guardrails-dlp";
 import type { ResolveHost } from "../net-guard";
+import { can, requirePermission } from "../organizations";
+import { standingRefusal } from "../standing";
 import { carriesCredential, maskValues, redactCredentials } from "../tool-detail";
-import { ALL_TOOLS, CONNECTOR_ALL, grantedScopeKeys, grantKey, isAllowed, toolAccess } from "../tools/scopes";
+import { checkToolCall } from "../tools/checks";
+import { destinationBlock, isSensitive } from "../tools/gateway";
+import { validateJson } from "../tools/json-schema";
+import { approvalsLevelOf } from "../tools/run-policy";
+import { ALL_TOOLS, grantedScopeKeys, grantKey, isAllowed, isPrivateConnectorScope, toolAccess } from "../tools/scopes";
 import type { ToolContext } from "../tools/types";
 import { withoutPlainBasic } from "./scan";
 import { getLocalApp } from "./service";
@@ -37,7 +56,7 @@ import {
   parseDeclaredConnectorUses,
 } from "./types";
 
-const { customTools, localAppStates } = schema;
+const { localAppStates } = schema;
 
 /**
  * Secure server-side RPC bridge for installed Mini-Apps (docs/adr/doug-0133-mini-apps.md).
@@ -57,6 +76,7 @@ const SECRET_NAME =
 /** A number under one of these names is a code of its own, unlike a count or a score. */
 const SECRET_NUMBER_NAME = /password|passwd|senha|contrase|cvv|cvc|card[_-]?number/i;
 const MASK_MIN = 8;
+const NO_ID = "00000000-0000-0000-0000-000000000000";
 
 const fallbackLimiter = createMemoryRateLimiter();
 
@@ -160,6 +180,8 @@ export interface LocalAppRpcDeps {
   composio?: ComposioConnectors | null;
   rateLimiter?: RateLimiter;
   artifacts?: ArtifactDeps;
+  /** Calls a workspace may make per month (UTC) by connector, as the agents' (`createNativeConnectorToolSource`). */
+  monthlyCaps?: Record<string, number>;
 }
 
 const err = (code: Extract<LocalAppRpcResult, { ok: false }>["error"]["code"], message: string): LocalAppRpcResult => ({
@@ -167,9 +189,20 @@ const err = (code: Extract<LocalAppRpcResult, { ok: false }>["error"]["code"], m
   error: { code, message },
 });
 
-function visibleConnections(all: ConnectorConnection[], userId: string): ConnectorConnection[] {
-  // Never reveal or use another user's personal connection.
-  return all.filter((c) => c.ownerUserId === null || c.ownerUserId === userId);
+/** What a page does is its author's: opening a colleague's, or one with no agent behind it, lends it no own account. */
+const lendsOwnAccount = (app: LocalAppView, userId: string) => app.agentId !== null && app.ownerUserId === userId;
+
+/** Who wrote what the page does: its agent, or the person who saved their own page. */
+function authorOf(app: LocalAppView): ArtifactActor | null {
+  if (app.agentId) return { type: "agent", agentId: app.agentId, channelId: app.channelId ?? NO_ID };
+  return app.ownerUserId ? { type: "person", userId: app.ownerUserId } : null;
+}
+
+/** The team's connections and this person's own, never another's. The team's come first where theirs can't serve. */
+function visibleConnections(all: ConnectorConnection[], userId: string, app: LocalAppView): ConnectorConnection[] {
+  const visible = all.filter((c) => c.ownerUserId === null || c.ownerUserId === userId);
+  if (lendsOwnAccount(app, userId)) return visible;
+  return [...visible.filter((c) => !c.ownerUserId), ...visible.filter((c) => c.ownerUserId)];
 }
 
 function matchConnection(connections: ConnectorConnection[], ref: string): ConnectorConnection | null {
@@ -184,72 +217,152 @@ function matchConnection(connections: ConnectorConnection[], ref: string): Conne
   );
 }
 
-export async function classifyToolForRpc(
-  db: Database,
-  connection: ConnectorConnection,
-  toolName: string,
-): Promise<{ level: "read" | "write" | "sensitive" }> {
-  if (toolName === COMPOSIO_EXECUTOR || COMPOSIO_ANY_ACTION.has(toolName)) {
-    return { level: "sensitive" };
-  }
-  if (openEnded(toolName)) {
-    return { level: "sensitive" };
+type RpcTool =
+  /** What the agents' gate knows of it: the scope it needs and the names an agent's grants say. */
+  | { level: "read" | "write"; scope: string; name: string; sharedName: string }
+  | { level: "sensitive" }
+  /** Not a tool anyone here may use: unreviewed, turned off, no longer listed, or outside our catalog. */
+  | { level: "unavailable" };
+
+/**
+ * A connection's tool as a mini-app may call it, by the same facts the agents' tool sources read
+ * (`connectors/mcp.ts`, `connectors/native`). Nothing is guessed from a name: a tool nobody classified isn't one.
+ */
+async function rpcToolOf(db: Database, connection: ConnectorConnection, toolName: string): Promise<RpcTool> {
+  const custom = isCustom(connection);
+  const def = custom ? undefined : CONNECTOR_CATALOG[connection.connector];
+  let access: "read" | "write";
+  let scope: string;
+  let asks: boolean;
+
+  if (custom) {
+    const row = (await classifiedTools(db, connection.id)).find((t) => t.name === toolName);
+    if (!row) return { level: "unavailable" };
+    const composio = composioServiceOf(connection.serverUrl);
+    const action = composio && composioAction(composio.way, toolName);
+    access = row.access === "read" ? "read" : "write";
+    scope = customScope(connection.id, access);
+    asks =
+      row.access === "approval" ||
+      row.sensitive ||
+      toolName === COMPOSIO_EXECUTOR ||
+      COMPOSIO_ANY_ACTION.has(toolName) ||
+      // Our rules for a Composio action as they are now, not only as its row stored them at the last sync.
+      (!!action &&
+        (actionLevel(action) === "sensitive" ||
+          [...(composio.way.ask ?? []), ...(composio.way.drafts ?? [])].includes(action)));
+  } else {
+    const mapped = def && Object.hasOwn(def.tools, toolName) ? def.tools[toolName] : undefined;
+    // A tool of ours on a vendor's server (`git_clone`) is served to agents by other means, never asked of the vendor.
+    if (!def || !mapped || (mapped.ours && !def.native)) return { level: "unavailable" };
+    access = mapped.scope.endsWith(".read") ? "read" : "write";
+    scope = connectorScope(def.id, mapped.scope);
+    asks = mapped.sensitive === true || mapped.drafts === true || mapped.askAlways === true;
   }
 
-  const def = CONNECTOR_CATALOG[connection.connector];
-  if (def?.tools[toolName]) {
-    const t = def.tools[toolName];
-    if (t.sensitive === true) return { level: "sensitive" };
-    if (t.scope.endsWith(".read") || t.scope.endsWith(":read")) return { level: "read" };
-    return { level: "write" };
-  }
-
-  const [stored] = await db
-    .select({ access: customTools.access, sensitive: customTools.sensitive })
-    .from(customTools)
-    .where(and(eq(customTools.connectionId, connection.id), eq(customTools.name, toolName)));
-  if (stored) {
-    if (stored.sensitive || stored.access === "approval" || stored.access === "off") return { level: "sensitive" };
-    return { level: stored.access === "read" ? "read" : "write" };
-  }
-
-  if (connection.composioAccountId || /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/.test(toolName)) {
-    return { level: actionLevel(toolName) };
-  }
-
-  const byRules = classifyByRules({ name: toolName });
-  if (!byRules || byRules.sensitive || byRules.level === "approval") {
-    return { level: "sensitive" };
-  }
-  return { level: byRules.level };
+  const prefix = toolPrefixOfConnection(connection);
+  const sharedName = exposedToolName(def?.native ? prefix.replace(/-/g, "_") : prefix, toolName);
+  if (asks || openEnded(toolName) || isSensitive({ name: sharedName, scope })) return { level: "sensitive" };
+  // The name it has when another tool of the connection would share it (`exposedToolNames`).
+  const name = `${sharedName.slice(0, 57)}_${sha256(toolName).slice(0, 6)}`;
+  return { level: access, scope, name, sharedName };
 }
 
-async function agentAllowsConnectorTool(
+/** Whether this app may use the connection's tool for this person: by its agent's grants, or as a person's own page. */
+async function appMayUse(
   db: Database,
   orgId: string,
-  agentId: string,
+  userId: string,
+  app: LocalAppView,
+  connection: ConnectorConnection,
+  tool: Extract<RpcTool, { level: "read" | "write" }>,
+): Promise<boolean> {
+  if (connection.ownerUserId && !lendsOwnAccount(app, userId)) return false;
+  if (!app.agentId) {
+    // No agent's grant covers a person's own page: whoever manages the team's connections may put them on theirs.
+    // The team's mailbox always needs an agent's grant.
+    if (!app.ownerUserId || isPrivateConnectorScope(tool.scope)) return false;
+    const author = await requirePermission(db, app.ownerUserId, orgId, "read").catch(() => null);
+    return !!author && can(author, "manage_connectors");
+  }
+  const agent = await getAgent(db, orgId, app.agentId);
+  if (!agent || agent.archivedAt) return false;
+  const granted = await grantedScopeKeys(db, orgId, agent.id);
+  // "All tools" never covers someone's personal connection: only the grants on it count (ADR 0099 addendum).
+  const keys = connection.ownerUserId ? new Set([...granted].filter((k) => k !== grantKey(null, ALL_TOOLS))) : granted;
+  const { name, sharedName, scope } = tool;
+  return isAllowed(toolAccess(keys, { name, sharedName, scope, connectionId: connection.id }));
+}
+
+/**
+ * The workspace's own rules on a call, as the Tool Gateway applies them (`tools/gateway.ts`): its standing and pause,
+ * the domains and recipients it allows, DLP, the calls a person approves and an agent's repositories. A mini-app has
+ * no card to ask on, so a call that waits for a person is refused. Answers the arguments that may go out.
+ */
+async function workspaceRules(
+  deps: LocalAppRpcDeps,
+  userId: string,
+  orgId: string,
+  app: LocalAppView,
   connection: ConnectorConnection,
   toolName: string,
-  level: "read" | "write",
-): Promise<boolean> {
-  const granted = await grantedScopeKeys(db, orgId, agentId);
-  const def = CONNECTOR_CATALOG[connection.connector];
-  const scope = def?.tools[toolName]
-    ? connectorScope(def.id, def.tools[toolName].scope)
-    : customScope(connection.id, level);
+  tool: Extract<RpcTool, { level: "read" | "write" }>,
+  args: Record<string, unknown>,
+): Promise<{ args: Record<string, unknown> } | { refused: LocalAppRpcResult }> {
+  const { db } = deps;
+  const held = await standingRefusal(db, orgId, app.agentId);
+  if (held) return { refused: err("forbidden", held.message) };
+  const rules = await getGuardrailsConfig(db, orgId);
+  const paused = guardrailPauseOf(rules, { agentId: app.agentId ?? undefined, personWaiting: true });
+  if (paused) return { refused: err("forbidden", formatGuardrailPauseMessage(paused)) };
 
-  if (connection.ownerUserId) {
-    // Personal connections never inherit workspace `*`; the originating agent must hold an explicit non-denied grant
-    // covering that tool/scope on this specific personal connection.
-    const ownGrants = new Set([...granted].filter((k) => k !== grantKey(null, ALL_TOOLS)));
-    return isAllowed(toolAccess(ownGrants, { name: toolName, scope, connectionId: connection.id }));
+  const called = { name: tool.sharedName, scope: tool.scope, connectionId: connection.id };
+  const destination = destinationBlock(rules, called, args);
+  if (destination) return { refused: err("forbidden", destination.content) };
+
+  const waits = (why: string) => ({
+    refused: err("sensitive_tool_refused", `${why} A mini-app can't ask for it: ask an agent instead.`),
+  });
+  if (tool.level === "write" && app.agentId && (await approvalsLevelOf(db, orgId, app.agentId)) === "always")
+    return waits("This agent asks a person before every change.");
+  const connector = { slug: connection.connector, tool: toolName };
+  const mandatory = matchesMandatoryApproval({ ...called, connector }, args, rules.requireApproval);
+  if (mandatory.matched) return waits(`The workspace requires a person's approval for this (${mandatory.matchedBy}).`);
+  if (asksForAccess(catalogEntryOf(await getDataCatalog(db, orgId), connection.id)))
+    return waits("The workspace's data catalog classifies this source as sensitive: a person approves every access.");
+  const check = await checkToolCall(called, args, syntheticToolContext(deps, orgId, app));
+  if (!check.ok) return { refused: err("agent_denied", check.message) };
+
+  if (rules.dlp.mode === "off" || !shouldScanToolForDlp(called, rules.dlp.scope, tool.level === "write"))
+    return { args };
+  const scan = scanDlpInput(args, rules.dlp);
+  if (!scan.matched) return { args };
+  await recordAudit(db, {
+    orgId,
+    ...actingFor(userId),
+    action: GUARDRAIL_AUDIT_ACTIONS.dlpDetected,
+    target: { type: "local_app", id: app.id },
+    details: { tool: tool.sharedName, dlp: { action: rules.dlp.mode, findings: scan.findings } },
+  }).catch(() => {});
+  if (rules.dlp.mode === "approve") return waits("The workspace's DLP policy asks a person first.");
+  if (rules.dlp.mode === "block")
+    return { refused: err("forbidden", "Blocked by the workspace's DLP policy: sensitive data detected.") };
+  return { args: rules.dlp.mode === "redact" ? scan.redactedInput : args };
+}
+
+/** What a source the data catalog classifies answers, its personal data masked as an agent would read it. */
+async function maskedAnswer(db: Database, orgId: string, connectionId: string, value: unknown): Promise<unknown> {
+  const entry = catalogEntryOf(await getDataCatalog(db, orgId), connectionId);
+  if (!masksResults(entry)) return value;
+  if (typeof value === "string") return (await maskCatalogResult(db, orgId, entry, value)).text;
+  const { text, findings } = await maskCatalogResult(db, orgId, entry, JSON.stringify(value) ?? "null");
+  if (findings.length === 0) return value;
+  try {
+    return JSON.parse(text);
+  } catch {
+    // A number was masked, so what is left is no longer JSON.
+    return text;
   }
-
-  if (granted.has(grantKey(connection.id, `deny:${toolName}`))) return false;
-  if (isAllowed(toolAccess(granted, { name: toolName, scope, connectionId: connection.id }))) return true;
-  return !isCustom(connection)
-    ? false
-    : granted.has(grantKey(connection.id, CONNECTOR_ALL)) || granted.has(grantKey(null, ALL_TOOLS));
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -264,11 +377,11 @@ function syntheticToolContext(deps: LocalAppRpcDeps, orgId: string, app: LocalAp
   return {
     db: deps.db,
     orgId,
-    agentId: app.agentId ?? "00000000-0000-0000-0000-000000000000",
-    runId: "00000000-0000-0000-0000-000000000000",
-    channelId: app.channelId ?? "00000000-0000-0000-0000-000000000000",
-    threadRootId: app.threadId ?? "00000000-0000-0000-0000-000000000000",
-    triggerMessageId: "00000000-0000-0000-0000-000000000000",
+    agentId: app.agentId ?? NO_ID,
+    runId: NO_ID,
+    channelId: app.channelId ?? NO_ID,
+    threadRootId: app.threadId ?? NO_ID,
+    triggerMessageId: NO_ID,
   };
 }
 
@@ -386,7 +499,7 @@ export async function runLocalAppRpc(
         if (list) list.push(d.toolName);
         else byRef.set(d.connectorRef, [d.toolName]);
       }
-      const all = visibleConnections(await activeConnections(deps.db, orgId), userId);
+      const all = visibleConnections(await activeConnections(deps.db, orgId), userId, app);
       const connectors = [...byRef.entries()].map(([ref, tools]) => {
         const match = matchConnection(all, ref);
         const def = match ? CONNECTOR_CATALOG[match.connector] : CONNECTOR_CATALOG[ref];
@@ -406,7 +519,7 @@ export async function runLocalAppRpc(
     case "dougbot/connectors/call": {
       const connectorRef = typeof params.connector === "string" ? params.connector.trim().toLowerCase() : "";
       const toolName = typeof params.tool === "string" ? params.tool.trim() : "";
-      const args =
+      let args =
         params.args === undefined
           ? {}
           : typeof params.args === "object" && params.args !== null && !Array.isArray(params.args)
@@ -422,37 +535,47 @@ export async function runLocalAppRpc(
         return err("tool_not_declared", `Tool ${connectorRef}:${toolName} is not declared by this mini-app`);
       }
 
-      const all = visibleConnections(await activeConnections(deps.db, orgId), userId);
+      const all = visibleConnections(await activeConnections(deps.db, orgId), userId, app);
       const connection = matchConnection(all, connectorRef);
       if (!connection) {
         return err("not_connected", `No active connection available for ${connectorRef}`);
       }
 
-      const classification = await classifyToolForRpc(deps.db, connection, toolName);
-      if (classification.level === "sensitive") {
+      const tool = await rpcToolOf(deps.db, connection, toolName);
+      if (tool.level === "unavailable") {
+        return err("tool_unavailable", `Tool ${toolName} is not available on ${connectorRef}`);
+      }
+      if (tool.level === "sensitive") {
         return err(
           "sensitive_tool_refused",
           `Sensitive or approval-gated tool ${toolName} cannot be executed directly by a mini-app`,
         );
       }
-
-      if (app.agentId) {
-        const allowed = await agentAllowsConnectorTool(
-          deps.db,
-          orgId,
-          app.agentId,
-          connection,
-          toolName,
-          classification.level,
-        );
-        if (!allowed) {
-          return err("agent_denied", "The originating agent no longer has access to this connector tool");
+      if (!(await appMayUse(deps.db, orgId, userId, app, connection, tool))) {
+        return err("agent_denied", "This mini-app has no access to this connector tool");
+      }
+      if (tool.level === "write") {
+        const membership = await requirePermission(deps.db, userId, orgId, "read");
+        if (!can(membership, "post")) return err("forbidden", "Your role can't make changes from a mini-app");
+        if (req.engaged !== true) {
+          return err("engagement_required", `Click inside the mini-app before running write action ${toolName}`);
         }
       }
 
-      if (classification.level === "write" && req.engaged !== true) {
-        return err("engagement_required", `Click inside the mini-app before running write action ${toolName}`);
+      const def = CONNECTOR_CATALOG[connection.connector];
+      const nativeTool = def?.native ? NATIVE_SERVICES[connection.connector]?.tools[toolName] : undefined;
+      if (nativeTool) {
+        // Our own code reads these; a vendor's server checks its own. The page can send anything.
+        const problems = validateJson(
+          { type: "object", ...nativeTool.input, additionalProperties: false },
+          args,
+          "args",
+        );
+        if (problems.length > 0) return err("invalid_request", problems.join("; "));
       }
+      const ruled = await workspaceRules(deps, userId, orgId, app, connection, toolName, tool, args);
+      if ("refused" in ruled) return ruled.refused;
+      args = ruled.args;
 
       const connLimit = await limiter.consume(`local_app_conn:${orgId}:${userId}:${connection.id}`, {
         limit: RPC_PER_CONNECTOR_PER_MIN,
@@ -476,9 +599,9 @@ export async function runLocalAppRpc(
       const rawSecret = await openConnectionSecret(deps.keyWrappers, connection).catch(() => null);
       let secrets = collectSecrets(rawSecret, {});
       let result: LocalAppRpcResult;
+      let costNanoUsd = 0;
 
-      const def = CONNECTOR_CATALOG[connection.connector];
-      const nativeTool = def?.native ? NATIVE_SERVICES[connection.connector]?.tools[toolName] : undefined;
+      const masked = (value: unknown) => maskedAnswer(deps.db, orgId, connection.id, value);
 
       if (nativeTool) {
         if (!oauthCovers(connection, nativeTool.requiredOAuthScopes)) {
@@ -506,13 +629,22 @@ export async function runLocalAppRpc(
                 ctx: toolCtx,
                 file: async (id) => {
                   if (!deps.artifacts) throw new NativeError("connector.failed", "Drive unavailable");
-                  return fileBytesOf({ ...deps.artifacts, db: deps.db }, { type: "person", userId }, orgId, id);
+                  const files = { ...deps.artifacts, db: deps.db };
+                  // The page's author chooses the file, so it must be one they could open too, not only the viewer.
+                  const author = authorOf(app);
+                  if (!author) throw new NativeError("connector.refused", "This mini-app can't send Drive files");
+                  await fileBytesOf(files, author, orgId, id);
+                  return fileBytesOf(files, { type: "person", userId }, orgId, id);
                 },
               };
+              const cap = deps.monthlyCaps?.[connection.connector] ?? 0;
+              const capped = await nativeCallCapped(deps.db, connection, nativeTool, args, cap);
+              if (capped) throw new NativeError("connector.capped", capped);
               const output = await withTimeout(nativeTool.run(args, call), RPC_TIMEOUT_MS);
+              costNanoUsd = output.costNanoUsd ?? 0;
               result = output.isError
                 ? err("upstream_error", cleanText(output.content, secrets))
-                : { ok: true, result: fitResult(output.data ?? output.content, secrets) };
+                : { ok: true, result: fitResult(await masked(output.data ?? output.content), secrets) };
             }
           } catch (error) {
             const msg = error instanceof Error ? error.message : String(error);
@@ -539,7 +671,7 @@ export async function runLocalAppRpc(
                 parsed = callRes.content;
               }
             }
-            result = { ok: true, result: fitResult(parsed, secrets) };
+            result = { ok: true, result: fitResult(await masked(parsed), secrets) };
           }
         } catch (error) {
           const msg = error instanceof Error ? error.message : String(error);
@@ -548,6 +680,23 @@ export async function runLocalAppRpc(
           await session?.close().catch(() => {});
         }
       }
+
+      if (!result.ok) result.error.message = String(await masked(result.error.message));
+
+      // Counted as an agent's call is: the monthly cap and the budget read these rows.
+      const composio = composioServiceOf(connection.serverUrl);
+      await countToolCall(deps.db, {
+        orgId,
+        agentId: app.agentId ?? NO_ID,
+        connector: {
+          key: composio ? connectorKeyOf({ toolkit: composio.way.toolkit }) : connectorKeyOf(connection),
+          via: nativeTool ? "native" : composio ? "composio" : "mcp",
+          tool: toolName,
+        },
+        calls: 1,
+        errors: result.ok ? 0 : 1,
+        costNanoUsd,
+      });
 
       await recordAudit(deps.db, {
         orgId,
