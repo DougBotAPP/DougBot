@@ -1,6 +1,6 @@
 import { looksLikeSecret } from "../context/items";
 import { redactForReview } from "../context/memory-review-prompt";
-import { ownTyped } from "../message-origin";
+import { ownTyped, plainTextMeta } from "../message-origin";
 import type { Message } from "../messages";
 import { normalOf } from "../search-normalization";
 import { SECRET_WORDS } from "../tool-detail";
@@ -68,7 +68,7 @@ export function recordFields<T extends Source>(
       m.threadId !== source.threadId ||
       m.authorUserId !== author ||
       !ownTyped({ authorType: m.authorType, meta: m.meta, origin: m.origin ?? null }) ||
-      Object.keys(m.meta ?? {}).length ||
+      !plainTextMeta(m.meta) ||
       !visible(m)
     )
       return;

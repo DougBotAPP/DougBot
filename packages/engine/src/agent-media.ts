@@ -161,6 +161,9 @@ export interface AgentMediaDeps {
  * runs, and the step's own media: such a message is never a light reply in the agent's own words.
  */
 const NOT_A_LIGHT_REPLY = [
+  // A local result is the complete deliverable, even when it is a single word.
+  "tableAnswerMs",
+  "jsonFieldMs",
   "talker",
   // The line before slow work (ADR 0207): the reply comes after it.
   "sayNow",

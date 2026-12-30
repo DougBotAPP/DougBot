@@ -134,7 +134,7 @@ await cp(join(here, "../../packages/ui/src/styles/dougbot-tokens.css"), join(dis
 // The glass's fine grain (docs/adr/doug-0055-redesign-vidro.md), the same tile the app lays over its gradients.
 await cp(join(here, "../../packages/ui/src/styles/vidro-grain.png"), join(dist, "vidro-grain.png"));
 await mkdir(join(dist, "fonts"), { recursive: true });
-const faces = join(here, "../web/node_modules/@fontsource-variable");
+const faces = join(here, "node_modules/@fontsource-variable");
 for (const [pkg, file] of <[string, string][]>[
   ["inter", "inter-latin-wght-normal.woff2"],
   ["inter", "inter-latin-ext-wght-normal.woff2"],

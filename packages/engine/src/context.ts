@@ -90,7 +90,7 @@ import { loadMachineForRun } from "./machines";
 import { type MessageMedia, mediaOf } from "./media";
 import { activeMeetingContextLine } from "./meetings";
 import { describeMessages, quotableChannels } from "./message-links";
-import { markedOutside, ownTyped, relayedPersonMessage } from "./message-origin";
+import { markedOutside, ownTyped, plainTextMeta, relayedPersonMessage } from "./message-origin";
 import { postedBySql, prioritizeRootHistory } from "./message-place";
 import { type Message, referencedOf, unreachedNote } from "./messages";
 import { missionBrief } from "./mission-brief";
@@ -872,6 +872,8 @@ export async function teammatesNowAgain(
 }
 
 export interface RunContext {
+  /** No custom instructions, other sources or history requiring the agent's full prompt. */
+  plainSource?: true;
   /** Only the words actually included from people in this conversation. Never sent as metadata. */
   readMessages?: { id: string; text: string }[];
   system: ContextBlock[];
@@ -1014,6 +1016,7 @@ export async function buildRunContext(
     mayPass?: boolean;
     /** Direct factual/chat answer turn: use the compact policy block preserving all security, approval and precision rules. */
     answerCompact?: boolean;
+    closedSource?: boolean;
     /** In a translation, the person already specified the output language. */
     translation?: boolean;
     /** Computers' status (the machine hub): what the other agents' computers serve them (`rosterScopeNames`). */
@@ -1999,9 +2002,45 @@ export async function buildRunContext(
   const systemChars = system.reduce((n, b) => n + b.text.length, 0);
 
   const standingPrompt = system.slice(0, 3).map((b) => b.text);
+  // A self-contained question in a new DM needs no directory of people or tools.
+  // Any additional context block (including skills, rules and memories) keeps the full prompt.
+  const plainSource =
+    options.closedSource &&
+    options.answerCompact &&
+    channel.kind === "dm" &&
+    run.trigger === "dm" &&
+    history.length === 1 &&
+    history[0]?.id === trigger.id &&
+    !run.replyInThread &&
+    !channel.topic &&
+    !rightHand &&
+    !agent.role &&
+    !agentInstructions(told).trim() &&
+    !told.goal &&
+    !agent.groupId &&
+    !houseMaterialHere &&
+    !houseAway &&
+    !whatsappDirections &&
+    !options.workspaceComputer &&
+    !commonInstructions &&
+    !groupInstructions &&
+    !portalNames &&
+    !org.context.trim() &&
+    workingsOpen &&
+    system
+      .slice(3)
+      .every(
+        (b) =>
+          b === capBlock ||
+          b.now ||
+          b.standing === "where you are" ||
+          b.standing === "who you work for" ||
+          (b.standing === "reply style" && b.text.startsWith("Match the person's message language ")),
+      );
   const readMessages: NonNullable<RunContext["readMessages"]> = [];
   return {
     system,
+    ...(plainSource ? { plainSource: true } : {}),
     readMessages,
     ...(lostMail.length > 0 ? { checkClaims: true } : {}),
     messages: toTurns(history, agent.id, names, trigger.id, {
@@ -3278,7 +3317,7 @@ export function toTurns(
   const cuts = oldMessages(history, cutBefore, current);
   let ranges: ReturnType<typeof reportRanges>;
   const compacted = new Set<string>();
-  if (options.readReports && current && ownTyped(current) && !Object.keys(current.meta ?? {}).length) {
+  if (options.readReports && current && ownTyped(current) && plainTextMeta(current.meta)) {
     ranges = reportRanges(current.body, current.id, current.channelId, current.threadId);
     const table = tableLookup(current.body, history, current.id);
     if (

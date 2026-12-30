@@ -159,6 +159,8 @@ export interface BrainSession {
 }
 
 export interface BrainTurn {
+  /** First, tool-free turn of a standalone choice with no other guidance. */
+  choice?: { labels: string[]; calculation: boolean; question: string };
   runId: string;
   orgId: string;
   agentId: string;

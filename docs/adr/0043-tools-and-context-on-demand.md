@@ -290,3 +290,65 @@ For a single named check, the capability summary keeps discovery, approvals and 
 When a person types a single translation, proofreading, rewrite, summary or extraction request with its source, treat the passage as data. Use the existing compact answer context on a cold conversation. Keep the work effort, standing instructions, permissions and discovery. Do not query unrelated sources with text from the passage. An instruction outside the closing delimiter can change the job and keeps the ordinary work path.
 
 The bridge can defer progress and external reads on short passages. A correction retires that selection. A closed quote or fence can end the typing grace period under ADR 0112 when no further input is pending. The delivered text is work content for ADR 0091, even if the quoted passage sounds celebratory.
+
+## 2026-12-29 · Questions with a supplied source
+
+An isolated question in a new direct message explicitly limited to a fenced passage, or a complete set of alternatives with a letter-only answer, can use a text-only first model call. Agent instructions, workspace context and other guidance keep the ordinary tools available. The passage remains in the person's message. The policy, standing instructions and model selection remain in force. A correction restores the ordinary menu. A second request, references to other resources in the question or an open delimiter require ordinary routing.
+
+For other supported transformations of supplied text, the first API call can omit a menu consisting solely of history and memory tools. Check the original grants before discovery groups are applied. Keep the menu when other sources, skills or deferred connectors are available.
+
+For a fixed Gemini 3.5 Flash-Lite agent with no explicit effort, quantitative choices use
+medium effort on that first call. In local runs a one-letter completion at the economic
+default often guessed the result of multi-step arithmetic. More reasoning costs tokens
+and time. Restrict this exception to the measured model, a stem with numbers or explicit ratios and
+numerical alternatives, a request for a quantity or a comparison of measurements.
+For these questions the agent calculates the requested quantity first, checks the
+constraints and maps the value to the alternatives. Keep explicit levels,
+automatic selection, other models, corrections and fallback slots unchanged.
+
+### A single letter in a new direct message
+
+For a standalone multiple-choice question on Gemini 3.5 Flash-Lite, the first model
+call can use a short policy and a constrained JSON string. The options supply only
+the consecutive labels. The model may abstain with a question mark. The server
+unwraps a single valid letter or abstention before streaming it. It keeps usage
+and never searches an explanation for a better answer. Price comparisons with
+named options can require arithmetic too.
+
+Keep the ordinary prompt in the transcript. A prior turn, workspace context,
+agent instructions, guidance or a skill keeps the usual layout. A retry after
+a transient refusal keeps the format and effort only when the run, question,
+system text and messages are unchanged. Steering drops the constraint. A
+retry's delay and missing usage count independently of whether it delivers.
+
+For that isolated turn, omit the author tag only when the single user
+message matches the typed request byte for byte after the tag. A validated
+letter-only heading before a fenced question duplicates the response
+constraint. Send the entire fence as data. Do not interpret literal
+current-message markers inside the question as transcript annotations.
+Keep the full message in storage and bind retries to the original input.
+
+### 2026-12-29 · A letter-only heading on its own line
+
+A complete request for the correct letter can end its heading at the line
+break, with or without a period. A fenced passage still needs both
+delimiters. Plain pasted options need consecutive labels, a separate stem
+and the action and source checks used for a trailing format instruction.
+Keep ordinary routing when the request indicates another task, a prior
+conversation or outside information.
+
+Only the isolated Gemini turn can present a plain source inside a data
+fence. The model receives the question and all alternatives together.
+Keep the original message in the transcript, preserve the normal typing
+window for unfinished messages and leave configured instructions in place.
+
+### 2026-12-29 · Wrapped options in a fenced passage
+
+A line break copied from a document can split an option. Within a closed
+data fence, allow continuations of an unfinished line. Check the original
+source for consecutive labels. Initials and an ordered sequence of Roman
+numerals in the passage can precede parenthesized options. Use the same
+parsed labels for the output constraint and consider digits across each
+option when choosing calculation effort. Preserve the text, including line
+breaks, in the message. Keep the one-line rule outside a fence. Ambiguous
+boundaries can still require the regular work context.

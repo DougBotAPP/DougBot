@@ -86,3 +86,33 @@ test("7236781406 each retry becomes claimable exactly at the later deadline with
     await close();
   }
 }, 30_000);
+
+test("an HTTP 503 honors the service's minimum without shortening normal backoff or changing quota limits", async () => {
+  const { db, close } = await createTestDatabase();
+  try {
+    let now = start;
+    const claim = () => claimJobs(db, { workerId: "test", now: new Date(now) });
+    for (const [status, deadline, delay] of [
+      [503, 14400000, 14400000],
+      [503, 30000, 30000],
+      [503, 3000, 5000],
+      [503, 0, 5000],
+      [429, 14400000, 10800000],
+    ] as const) {
+      await enqueue(db, { orgId: null, kind: "test.service", payload: {}, runAt: new Date(now) });
+      const [job] = await claim();
+      if (!job) throw Error("missing job");
+      const error = new ProviderError("busy", true, status);
+      if (deadline) error.retryNotBefore = now + deadline;
+      await failJob(db, job, error, { retryable: true, now: new Date(now) });
+      now += delay - 1;
+      expect(await claim()).toHaveLength(0);
+      now++;
+      const [retry] = await claim();
+      expect(retry?.id).toBe(job.id);
+      if (retry) await failJob(db, retry, error, { retryable: false, now: new Date(now) });
+    }
+  } finally {
+    await close();
+  }
+}, 30_000);

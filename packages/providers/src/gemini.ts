@@ -470,10 +470,15 @@ function errorOf(
   if (spent) return quotaError(spent, message);
   if (status === 429 || status === 408 || code === "rate_limit_exceeded" || code === "too_many_requests") {
     const error = new ProviderError("rate limited by provider", true, status ?? 429);
-    if (error.status === 429) error.retryNotBefore = geminiRetryAt(message, details, retryAfter);
+    if (error.status === 429 || error.status === 503)
+      error.retryNotBefore = geminiRetryAt(message, details, retryAfter);
     return error;
   }
-  if ((status ?? 0) >= 500 || (code && RETRYABLE.has(code))) return new ProviderError("provider error", true, status);
+  if ((status ?? 0) >= 500 || (code && RETRYABLE.has(code))) {
+    const error = new ProviderError("provider error", true, status);
+    if (status === 503) error.retryNotBefore = geminiRetryAt(message, details, retryAfter);
+    return error;
+  }
   const why = [status, code].filter(Boolean).join(" ");
   const said = message ? shortSaid(message) : "";
   return new ProviderError(

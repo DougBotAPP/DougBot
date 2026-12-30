@@ -1,6 +1,6 @@
 import { looksLikeSecret } from "../context/items";
 import { redactForReview } from "../context/memory-review-prompt";
-import { ownTyped } from "../message-origin";
+import { ownTyped, plainTextMeta } from "../message-origin";
 import type { Message } from "../messages";
 import { normalOf } from "../search-normalization";
 import { SECRET_WORDS } from "../tool-detail";
@@ -109,7 +109,7 @@ export function reportRanges(question: string, triggerId: string, channel: strin
       m.body.length < 1500 ||
       m.body.length > Math.min(budget, 100_000) ||
       !ownTyped({ authorType: m.authorType, origin: m.origin ?? null, meta: m.meta }) ||
-      Object.keys(m.meta ?? {}).length
+      !plainTextMeta(m.meta)
     )
       return;
     budget -= m.body.length;

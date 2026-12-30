@@ -1,3 +1,4 @@
+import { plainTextMeta } from "../message-origin";
 import type { Message } from "../messages";
 
 type Report = Pick<Message, "authorType" | "authorUserId" | "body" | "meta"> &
@@ -87,7 +88,7 @@ export function reportView() {
       !m.authorUserId ||
       m.body.length < 1500 ||
       m.body.length > 100_000 ||
-      Object.keys(m.meta ?? {}).length
+      !plainTextMeta(m.meta)
     ) {
       base = undefined;
       lines = undefined;

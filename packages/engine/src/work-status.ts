@@ -1,7 +1,7 @@
 import { and, desc, type Executor, eq, gt, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n/server";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
-import { ownTyped } from "./message-origin";
+import { ownTyped, plainTextMeta } from "./message-origin";
 import { messagePosition, messagePositionOf } from "./message-place";
 import type { Message } from "./messages";
 import type { AgentRun } from "./runs";
@@ -64,7 +64,7 @@ export async function workStatusReply(db: Executor, run: AgentRun, trigger: Mess
     trigger.deletedAt ||
     trigger.threadId ||
     trigger.channelId !== run.channelId ||
-    Object.keys(trigger.meta).some((key) => key !== "clientId")
+    !plainTextMeta(trigger.meta)
   )
     return null;
   const question = statusQuestion(trigger.body);

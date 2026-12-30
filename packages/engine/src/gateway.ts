@@ -199,6 +199,7 @@ export interface GatewayCall {
   messages: ModelMessage[];
   maxTokens: number;
   tools?: ToolSpec[];
+  outputSchema?: ModelRequest["outputSchema"];
   /** How hard the model thinks (set by "Automático"); absent: the provider's default. */
   effort?: ModelRequest["effort"];
   /** How long the stable prefix stays cached (`ModelRequest.cacheTtl`); absent: 5 minutes. */
@@ -1114,6 +1115,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         messages: call.messages,
         maxTokens: capOf(call.maxTokens, info),
         tools: call.tools,
+        ...(call.outputSchema ? { outputSchema: call.outputSchema } : {}),
         // Mercury plans a round with no thinking: about half a second, every word the answer's.
         ...(call.effort ? { effort: call.effort } : mercury ? { effort: "none" as const } : {}),
         ...(call.cacheTtl ? { cacheTtl: call.cacheTtl } : {}),
