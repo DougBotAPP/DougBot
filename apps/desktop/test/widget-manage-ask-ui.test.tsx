@@ -219,3 +219,60 @@ test("ask toast shows used and daily limit, with fallback when the response has 
   expect(noticeText(view.container)).toContain("Pergunta respondida");
   expect(noticeText(view.container)).not.toContain("de 30 hoje");
 });
+
+test("contagem and reuniao widgets render hoisted pt-BR dates and stop ticking once elapsed", async () => {
+  const mkState = (template: string, data: Record<string, unknown>, size: WidgetSurfaceState["size"] = "m") => ({
+    ...stateWithSnapshot(),
+    size,
+    snapshot: {
+      ...snapshot(),
+      spec: { ...snapshot().spec, template } as unknown as WidgetSnapshot["spec"],
+      data,
+    },
+  });
+
+  const renderWith = async (initial: WidgetSurfaceState) => {
+    const bridge: WidgetBridgeApi = {
+      invoke: async (cmd) => (cmd === "state" ? initial : {}),
+      onState: () => () => {},
+    };
+    (window as unknown as { __dougbotWidget?: WidgetBridgeApi }).__dougbotWidget = bridge;
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    cleanups.push(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      delete (window as unknown as { __dougbotWidget?: WidgetBridgeApi }).__dougbotWidget;
+    });
+    await act(async () => {
+      root.render((<WidgetSurface />) as ReactNode);
+    });
+    await flush();
+    return container;
+  };
+
+  // contagem renders long & short pt-BR dates using hoisted Intl.DateTimeFormat
+  const targetIso = new Date(Date.now() + 5 * 86_400_000 + 3600_000).toISOString();
+  const c1 = await renderWith(mkState("contagem", { targetDate: targetIso }, "m"));
+  expect(c1.textContent).toContain("dias");
+  expect(c1.textContent).toContain("para");
+
+  const c2 = await renderWith(mkState("contagem", { targetDate: targetIso }, "p"));
+  expect(c2.textContent).toContain("dias ·");
+
+  // reuniao > 24h away shows `when` (not countdown); < 24h shows `Em ...`; past shows `when`
+  const far = await renderWith(
+    mkState("reuniao", { when: "Amanhã 14:00", startsAt: new Date(Date.now() + 30 * 3600_000).toISOString() }),
+  );
+  expect(far.textContent).toContain("Amanhã 14:00");
+
+  const soon = await renderWith(
+    mkState("reuniao", { when: "Agora", startsAt: new Date(Date.now() + 125_000).toISOString() }),
+  );
+  expect(soon.textContent).toMatch(/Em 2:0\d/);
+
+  const past = await renderWith(
+    mkState("reuniao", { when: "Em andamento", startsAt: new Date(Date.now() - 5_000).toISOString() }),
+  );
+  expect(past.textContent).toContain("Em andamento");
+});

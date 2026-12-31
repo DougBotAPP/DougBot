@@ -55,12 +55,15 @@ function validJpeg(bytes: Buffer) {
   return false;
 }
 
+const ACTIVE_MONITOR_MS = 200;
+const IDLE_MONITOR_MS = 2_000;
+
 export class MediaController {
   private documentId: string | null = null;
   private lastDocument?: string;
   private items: Partial<Record<Channel, Item>> = {};
   private used = new Set<string>();
-  private timer?: ReturnType<typeof setInterval>;
+  private timer?: ReturnType<typeof setTimeout>;
   private observing = false;
   private observeFailures = 0;
   private queued = 0;
@@ -106,6 +109,17 @@ export class MediaController {
   get open() {
     return !!this.documentId;
   }
+  private monitorDelayMs() {
+    return this.items.speech?.active || this.items.screen?.active ? ACTIVE_MONITOR_MS : IDLE_MONITOR_MS;
+  }
+  private scheduleMonitor(delay = this.monitorDelayMs()) {
+    if (!this.open) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.monitor();
+    }, delay);
+  }
   async enable(regated = false) {
     if (this.open) return;
     const state = await this.driver.observeMedia(this.browser);
@@ -114,7 +128,7 @@ export class MediaController {
     this.lastDocument = state.documentId;
     this.documentId = state.documentId;
     this.observeFailures = 0;
-    this.timer = setInterval(() => void this.monitor(), 200);
+    this.scheduleMonitor();
   }
   private async monitor() {
     if (this.observing || !this.open) return;
@@ -144,6 +158,7 @@ export class MediaController {
       if (epoch === this.epoch && ++this.observeFailures >= 3) await this.shutdown("device_lost");
     } finally {
       this.observing = false;
+      if (this.open && epoch === this.epoch) this.scheduleMonitor();
     }
   }
   async shutdown(reason: MeetingMediaReason = "gate_closed") {
@@ -151,7 +166,8 @@ export class MediaController {
       await Promise.all(Object.values(this.items).map((item) => item.closing));
       return;
     }
-    clearInterval(this.timer);
+    clearTimeout(this.timer);
+    this.timer = undefined;
     const stopping = Object.values(this.items).map((item) => this.finish(item, "cancelled", reason));
     this.documentId = null;
     this.epoch = crypto.randomUUID();
@@ -198,6 +214,7 @@ export class MediaController {
       if (this.items[item.channel] === item) delete this.items[item.channel];
       if (speech) this.lastSpeech = { id: item.id, state, ...(reason ? { reason } : {}) };
       this.event(item, state, reason);
+      if (this.open && !this.observing) this.scheduleMonitor();
     })();
     return item.closing;
   }
@@ -266,6 +283,7 @@ export class MediaController {
           item.lastFrame = performance.now();
           this.items.screen = item;
           this.frames = 0;
+          this.scheduleMonitor(ACTIVE_MONITOR_MS);
           this.event(prevScreen, "ended");
           this.event(item, "active");
           return Response.json({ ok: true, id }, { status: 202 });
@@ -304,6 +322,7 @@ export class MediaController {
         this.micEnabled = true;
         this.onSpeechStateChange?.(true);
       } else this.frames = 0;
+      this.scheduleMonitor(ACTIVE_MONITOR_MS);
       this.event(item, "active");
       return Response.json({ ok: true, id, ...(speech ? { queuedMs: 0 } : {}) }, { status: 202 });
     } catch {

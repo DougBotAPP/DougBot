@@ -18,6 +18,34 @@ const WIDTH = 1100;
 const HEIGHT = 780;
 const SIGN_IN_URL = "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmyaccount.google.com%2F";
 const WRITTEN_MS = 35_000;
+const JPEG_SOI = Buffer.from([0xff, 0xd8]);
+const JPEG_EOI = Buffer.from([0xff, 0xd9]);
+const MAX_CAPTURE_BUF = 4 * 1024 * 1024;
+
+/** Incrementally extracts the newest complete JPEG frame (SOI `ff d8` .. EOI `ff d9`) from an image2pipe MJPEG stream. */
+export function consumeJpegFrames(
+  prev: Buffer,
+  chunk: Uint8Array,
+): { rest: Buffer; latest: Uint8Array<ArrayBuffer> | null } {
+  let buf = prev.length > 0 ? Buffer.concat([prev, chunk]) : Buffer.from(chunk);
+  let latest: Uint8Array<ArrayBuffer> | null = null;
+  for (;;) {
+    const start = buf.indexOf(JPEG_SOI);
+    if (start < 0) {
+      buf = buf.length > 0 && buf[buf.length - 1] === 0xff ? buf.subarray(buf.length - 1) : Buffer.alloc(0);
+      break;
+    }
+    if (start > 0) buf = buf.subarray(start);
+    const end = buf.indexOf(JPEG_EOI, 2);
+    if (end < 0) {
+      if (buf.length > MAX_CAPTURE_BUF) buf = Buffer.alloc(0);
+      break;
+    }
+    latest = new Uint8Array(buf.subarray(0, end + 2));
+    buf = buf.subarray(end + 2);
+  }
+  return { rest: buf, latest };
+}
 /** The keys the page passes on by name. Everything else is typed as text. */
 const KEYS: Record<string, string> = {
   Enter: "Return",
@@ -135,13 +163,77 @@ export async function startSignIn(
     const under = /WINDOW=(\d+)/.exec(await new Response(p.stdout).text())?.[1];
     await xdotool([...(under ? ["windowfocus", under, "sleep", "0.03"] : []), ...args], stdin);
   };
+  let stopped = false;
+  let latestFrame: Uint8Array<ArrayBuffer> | null = null;
+  let captureProc: ReturnType<typeof Bun.spawn> | null = null;
+
+  const startCapture = () => {
+    if (stopped || captureProc) return;
+    const p = Bun.spawn(
+      [
+        "ffmpeg",
+        "-loglevel",
+        "error",
+        "-f",
+        "x11grab",
+        "-framerate",
+        "4",
+        "-video_size",
+        `${WIDTH}x${HEIGHT}`,
+        "-i",
+        display,
+        "-c:v",
+        "mjpeg",
+        "-q:v",
+        "5",
+        "-f",
+        "image2pipe",
+        "-",
+      ],
+      { env, stdout: "pipe", stderr: "ignore" },
+    );
+    captureProc = p;
+    const reader = p.stdout.getReader();
+    let rest: Buffer = Buffer.alloc(0);
+    void (async () => {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const next = consumeJpegFrames(rest, value);
+          rest = next.rest;
+          if (next.latest) latestFrame = next.latest;
+        }
+      } catch {
+        // Pipe closed on shutdown or process exit.
+      } finally {
+        reader.releaseLock();
+        if (captureProc === p) captureProc = null;
+      }
+    })();
+  };
+
+  const stopCapture = async () => {
+    stopped = true;
+    const p = captureProc;
+    captureProc = null;
+    if (!p) return;
+    p.kill();
+    await Promise.race([p.exited, Bun.sleep(2000)]);
+    if (p.exitCode === null && p.signalCode === null) p.kill("SIGKILL");
+  };
+
+  startCapture();
+
   const screen = async () => {
+    if (latestFrame) return latestFrame;
+    if (!captureProc && !stopped) startCapture();
     const p = Bun.spawn(
       ["ffmpeg", "-loglevel", "error", "-f", "x11grab", "-video_size", `${WIDTH}x${HEIGHT}`, "-i", display].concat([
         "-frames:v",
         "1",
         "-q:v",
-        "4",
+        "5",
         "-c:v",
         "mjpeg",
         "-f",
@@ -150,7 +242,9 @@ export async function startSignIn(
       ]),
       { env, stdout: "pipe", stderr: "ignore" },
     );
-    return new Response(p.stdout).bytes();
+    const frame = (await new Response(p.stdout).bytes()) as Uint8Array<ArrayBuffer>;
+    if (frame.length > 0 && !latestFrame) latestFrame = frame;
+    return frame;
   };
   const share = (n: unknown, size: number) => String(Math.round(Math.min(1, Math.max(0, Number(n) || 0)) * (size - 1)));
 
@@ -220,6 +314,7 @@ export async function startSignIn(
     finished,
     async stop() {
       server.stop(true);
+      await stopCapture();
       await closeChrome();
       xvfb.kill();
       rmSync(dir, { recursive: true, force: true });

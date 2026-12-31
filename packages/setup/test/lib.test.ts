@@ -46,6 +46,7 @@ import {
   diskProblem,
   domainProblem,
   emailFromProblem,
+  envEntries,
   envFlag,
   envName,
   envValue,
@@ -564,6 +565,11 @@ describe(".env", () => {
     expect(envValue(env, "E")).toBe("");
     expect(envValue(env, "F")).toBeNull();
     expect(envValue(null, "A")).toBeNull();
+    // Memoized parsing isolates callers mutating the returned Map.
+    const map = envEntries(env);
+    map.set("A", "mutated");
+    expect(envValue(env, "A")).toBe("1");
+    expect(envEntries(env).get("A")).toBe("1");
   });
 
   test("a key set twice reads as its last line, as Compose reads it: .env.example, then values appended", () => {

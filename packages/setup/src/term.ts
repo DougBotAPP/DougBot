@@ -305,11 +305,20 @@ export function wrap(text: string, width: number): string[] {
   const lines: string[] = [];
   for (const paragraph of text.split("\n")) {
     let line = "";
+    let lineWidth = 0;
     for (const word of paragraph.split(" ")) {
-      if (line && visible(line) + 1 + visible(word) > width) {
+      const wordWidth = visible(word);
+      if (line && lineWidth + 1 + wordWidth > width) {
         lines.push(line);
         line = word;
-      } else line = line ? `${line} ${word}` : word;
+        lineWidth = wordWidth;
+      } else if (line) {
+        line = `${line} ${word}`;
+        lineWidth += 1 + wordWidth;
+      } else {
+        line = word;
+        lineWidth = wordWidth;
+      }
     }
     lines.push(line);
   }

@@ -23,12 +23,15 @@ import {
   WIDGET_MIN_WIDTH,
   WIDGET_SIZES,
 } from "../../shared/home-widgets";
+import { api } from "../api";
 import { goodId } from "../ids";
 import { logWidget } from "./log";
 import { appRequest, type RemoteAnswer, RemoteError, remoteErrorOf, runtimeRequest } from "./remote";
 import { type StoredWidget, WidgetStore, widgetKey } from "./store";
 
 const POLL_MS = 2_000;
+const IDLE_POLL_MS = 30_000;
+const LIVE_IDLE_POLLS = 3;
 const RETRY_BASE_MS = 1_500;
 const RETRY_MAX_MS = 10_000;
 const STATE_PATH_PREFIX = "/api/home-widgets/v1/";
@@ -72,6 +75,7 @@ interface Runtime {
   pollTimer: ReturnType<typeof setTimeout> | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
   retryCount: number;
+  unchangedPolls: number;
 }
 
 let adapter: WidgetWindowAdapter = noopAdapter;
@@ -79,6 +83,8 @@ let store: WidgetStore | null = null;
 let storeDir: string | undefined;
 const runtimes = new Map<string, Runtime>();
 let closingAll = false;
+let powerPaused = false;
+let stopPowerWatch: (() => void) | null = null;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -95,6 +101,7 @@ export function setWidgetWindowAdapter(next: WidgetWindowAdapter): void {
 }
 
 export function resetHomeWidgetsForTests(dir?: string): void {
+  detachPowerMonitor();
   for (const runtime of [...runtimes.values()]) stopRuntime(runtime, false);
   runtimes.clear();
   store = null;
@@ -108,8 +115,64 @@ function clearTimer(timer: ReturnType<typeof setTimeout> | null): null {
   return null;
 }
 
+function nextPollMs(runtime: Runtime): number {
+  const kind = runtime.entry.snapshot?.spec.kind;
+  if (kind !== "live") return IDLE_POLL_MS;
+  return runtime.unchangedPolls >= LIVE_IDLE_POLLS ? IDLE_POLL_MS : POLL_MS;
+}
+
+function pausePollingForPower(): void {
+  if (powerPaused) return;
+  powerPaused = true;
+  for (const runtime of runtimes.values()) {
+    runtime.pollTimer = clearTimer(runtime.pollTimer);
+  }
+}
+
+function resumePollingForPower(): void {
+  if (!powerPaused) return;
+  powerPaused = false;
+  for (const runtime of runtimes.values()) {
+    if (runtime.closed || runtime.phase !== "active" || !runtime.entry.active) continue;
+    runtime.unchangedPolls = 0;
+    schedulePoll(runtime, 0);
+  }
+}
+
+type PowerMonitorLike = Pick<NodeJS.EventEmitter, "on" | "removeListener">;
+
+export function attachPowerMonitor(pm: PowerMonitorLike | null | undefined): void {
+  detachPowerMonitor();
+  if (!pm?.on || !pm?.removeListener) return;
+  pm.on("lock-screen", pausePollingForPower);
+  pm.on("suspend", pausePollingForPower);
+  pm.on("unlock-screen", resumePollingForPower);
+  pm.on("resume", resumePollingForPower);
+  stopPowerWatch = () => {
+    pm.removeListener("lock-screen", pausePollingForPower);
+    pm.removeListener("suspend", pausePollingForPower);
+    pm.removeListener("unlock-screen", resumePollingForPower);
+    pm.removeListener("resume", resumePollingForPower);
+  };
+}
+
+function ensurePowerMonitor(): void {
+  if (stopPowerWatch || typeof process.versions.electron !== "string") return;
+  try {
+    attachPowerMonitor((api() as { powerMonitor?: PowerMonitorLike }).powerMonitor);
+  } catch {
+    // Absent outside Electron.
+  }
+}
+
+function detachPowerMonitor(): void {
+  stopPowerWatch?.();
+  stopPowerWatch = null;
+  powerPaused = false;
+}
+
 function schedulePoll(runtime: Runtime, delay: number): void {
-  if (runtime.closed || runtime.phase !== "active" || !runtime.entry.active) return;
+  if (powerPaused || runtime.closed || runtime.phase !== "active" || !runtime.entry.active) return;
   runtime.pollTimer = clearTimer(runtime.pollTimer);
   runtime.pollTimer = setTimeout(
     () => {
@@ -197,6 +260,7 @@ function ensureRuntime(entry: StoredWidget, options: { focus?: boolean; openWind
     existing.entry = entry;
     return existing;
   }
+  ensurePowerMonitor();
   const runtime: Runtime = {
     key,
     entry,
@@ -210,6 +274,7 @@ function ensureRuntime(entry: StoredWidget, options: { focus?: boolean; openWind
     pollTimer: null,
     retryTimer: null,
     retryCount: 0,
+    unchangedPolls: 0,
   };
   runtimes.set(key, runtime);
   if (entry.active && options.openWindow !== false) {
@@ -288,10 +353,11 @@ async function pollSnapshot(runtime: Runtime): Promise<void> {
       runtime.offline = false;
       runtime.error = null;
       runtime.retryCount = 0;
+      runtime.unchangedPolls += 1;
       entry.syncedAt = nowIso();
       if (hadNotice) push(runtime);
       if (entry.queue.length > 0) void flushQueue(runtime);
-      schedulePoll(runtime, POLL_MS);
+      schedulePoll(runtime, nextPollMs(runtime));
       return;
     }
     if (answer.status === 401) {
@@ -317,6 +383,7 @@ async function pollSnapshot(runtime: Runtime): Promise<void> {
     runtime.offline = false;
     runtime.error = null;
     runtime.retryCount = 0;
+    runtime.unchangedPolls = 0;
     entry.syncedAt = nowIso();
     saveEntry(entry);
     push(runtime);
@@ -328,7 +395,7 @@ async function pollSnapshot(runtime: Runtime): Promise<void> {
       latencyMs: Date.now() - started,
     });
     if (entry.queue.length > 0) void flushQueue(runtime);
-    schedulePoll(runtime, POLL_MS);
+    schedulePoll(runtime, nextPollMs(runtime));
   } catch (error) {
     if (runtime.closed || runtime.phase !== "active" || !entry.active) return;
     const remote =
@@ -353,6 +420,7 @@ async function pollSnapshot(runtime: Runtime): Promise<void> {
 export async function refreshWidget(key: string): Promise<void> {
   const runtime = runtimes.get(key);
   if (!runtime || runtime.closed || runtime.phase !== "active" || !runtime.entry.active) return;
+  runtime.unchangedPolls = 0;
   runtime.pollTimer = clearTimer(runtime.pollTimer);
   await pollSnapshot(runtime);
 }
@@ -614,6 +682,7 @@ export async function addToDesktop(
     }
     if (runtime && !runtime.closed) {
       adapter.focus(runtime.key);
+      runtime.unchangedPolls = 0;
       if (runtime.phase === "active") void pollSnapshot(runtime);
       return infoOf(current);
     }
@@ -722,6 +791,7 @@ async function setActiveEntry(
       existing.error = null;
       existing.offline = false;
       existing.retryCount = 0;
+      existing.unchangedPolls = 0;
       existing.pollTimer = clearTimer(existing.pollTimer);
       existing.retryTimer = clearTimer(existing.retryTimer);
       push(existing);
@@ -850,6 +920,7 @@ export function notifyWidgetChangedFromPage(origin: string, orgId: string, widge
     if (widgetId && entry.widgetId !== widgetId) continue;
     const runtime = runtimes.get(widgetKey(entry.orgId, entry.widgetId));
     if (!runtime || runtime.closed || runtime.phase !== "active" || !entry.active) continue;
+    runtime.unchangedPolls = 0;
     runtime.pollTimer = clearTimer(runtime.pollTimer);
     void pollSnapshot(runtime);
   }
@@ -890,6 +961,7 @@ export function applyUserOps(key: string, rawOps: unknown): WidgetSurfaceState {
   if (!applied.ok) throw "Alteração inválida";
   entry.state = applied.state;
   entry.queue.push(...ops);
+  runtime.unchangedPolls = 0;
   saveEntry(entry);
   push(runtime);
   logWidget({
@@ -1156,6 +1228,7 @@ export async function manageWidget(
       const refreshStatus = typeof result?.status === "string" ? result.status : "";
       runtime.offline = false;
       runtime.retryCount = 0;
+      runtime.unchangedPolls = 0;
       await pollSnapshot(runtime);
       return { widget: infoOf(entry), refreshed: refreshStatus === "ok", refreshStatus };
     }
@@ -1220,6 +1293,7 @@ export function setDesktopAppearance(
 /** Reopens the active widgets when the app starts, with their cached state and placement. */
 export function restoreActiveWidgets(): void {
   closingAll = false;
+  ensurePowerMonitor();
   for (const entry of getStore().all()) {
     if (!entry.active) continue;
     if (runtimes.has(widgetKey(entry.orgId, entry.widgetId))) continue;
@@ -1230,6 +1304,7 @@ export function restoreActiveWidgets(): void {
 /** The app is leaving: close the surfaces without dropping their configuration. */
 export function suspendHomeWidgets(): void {
   closingAll = true;
+  detachPowerMonitor();
   for (const runtime of [...runtimes.values()]) {
     runtime.closed = true;
     runtime.pollTimer = clearTimer(runtime.pollTimer);

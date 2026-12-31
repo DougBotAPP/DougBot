@@ -45,6 +45,8 @@ export interface MeetingEgressOptions {
 }
 
 const HEAD_MAX = 64 * 1024;
+const DNS_CACHE_TTL_MS = 30_000;
+const DNS_CACHE_MAX = 512;
 
 export function isPublicIp(ip: string): boolean {
   const family = isIP(ip);
@@ -241,18 +243,44 @@ function bodyLimit(method: string, url: URL): number | null {
 }
 
 export async function readCappedBody(req: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
-  if (Number(req.headers.get("content-length")) > limit) return null;
+  const rawLen = req.headers.get("content-length");
+  const declared = rawLen !== null && /^\d+$/.test(rawLen.trim()) ? Number(rawLen.trim()) : null;
+  if (declared !== null ? declared > limit : Number(rawLen) > limit) return null;
   const reader = req.body?.getReader();
   if (!reader) return new Uint8Array();
-  const bytes = new Uint8Array(limit);
+  let first: Uint8Array<ArrayBuffer> | null = null;
+  let bytes: Uint8Array<ArrayBuffer> | null = null;
   let length = 0;
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) return bytes.subarray(0, length);
+      if (done) {
+        if (bytes) return bytes.subarray(0, length);
+        return first ?? new Uint8Array();
+      }
+      if (value.byteLength === 0) continue;
       if (length + value.byteLength > limit) {
         void reader.cancel().catch(() => {});
         return null;
+      }
+      if (!first && !bytes) {
+        first = value as Uint8Array<ArrayBuffer>;
+        length = value.byteLength;
+        continue;
+      }
+      if (!bytes) {
+        const cap = Math.min(
+          limit,
+          Math.max(declared !== null && declared > 0 ? declared : 4096, length + value.byteLength),
+        );
+        bytes = new Uint8Array(cap);
+        bytes.set(first!, 0);
+        first = null;
+      } else if (length + value.byteLength > bytes.byteLength) {
+        const nextCap = Math.min(limit, Math.max(bytes.byteLength * 2, length + value.byteLength));
+        const grown = new Uint8Array(nextCap);
+        grown.set(bytes.subarray(0, length), 0);
+        bytes = grown;
       }
       bytes.set(value, length);
       length += value.byteLength;
@@ -268,6 +296,25 @@ export async function startMeetingEgress(options: MeetingEgressOptions) {
   const expectedBearer = Buffer.from(`Bearer ${options.bridgeKey}`);
   const tunnels = new Map<string, TunnelEntry>();
   const openSockets = new Set<Socket>();
+  const dnsCache = new Map<string, { ip: string; exp: number }>();
+
+  const resolveHost = async (host: string): Promise<string> => {
+    const now = Date.now();
+    const cached = dnsCache.get(host);
+    if (cached && cached.exp > now) return cached.ip;
+    const ip = (await lookup(host, { all: false })).address;
+    if (dnsCache.size >= DNS_CACHE_MAX) {
+      for (const [k, v] of dnsCache) {
+        if (v.exp <= now) dnsCache.delete(k);
+      }
+      if (dnsCache.size >= DNS_CACHE_MAX) {
+        const oldest = dnsCache.keys().next().value;
+        if (oldest !== undefined) dnsCache.delete(oldest);
+      }
+    }
+    dnsCache.set(host, { ip, exp: now + DNS_CACHE_TTL_MS });
+    return ip;
+  };
 
   const isAuthorizedControl = (authHeader: string | null): boolean => {
     if (!authHeader) return false;
@@ -339,7 +386,7 @@ export async function startMeetingEgress(options: MeetingEgressOptions) {
     let resolvedIp = target.host;
     if (!isIP(target.host)) {
       try {
-        resolvedIp = (await lookup(target.host, { all: false })).address;
+        resolvedIp = await resolveHost(target.host);
       } catch {
         return replyHttp(client, "502 Bad Gateway");
       }
@@ -499,6 +546,7 @@ export async function startMeetingEgress(options: MeetingEgressOptions) {
     proxyPort,
     close: async () => {
       controlServer.stop(true);
+      dnsCache.clear();
       for (const s of openSockets) s.destroy();
       openSockets.clear();
       await new Promise<void>((resolve) => proxyServer.close(() => resolve()));
