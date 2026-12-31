@@ -8,11 +8,13 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
 import { isObject } from "@dougbot/adapters/machine-protocol";
 import { runnerContained } from "./contained";
@@ -29,6 +31,102 @@ import { CODEX_MCP_SERVER } from "./mcp";
 
 const settingsFile = (home: string) => path.join(home, ".gemini", "antigravity-cli", "settings.json");
 const configDir = (home: string) => path.join(home, ".gemini", "config");
+
+/** Where `agy` stores per-conversation state, including offloaded MCP media under `<conv>/.system_generated/steps/<N>/media_*`. */
+export const agyOffloadedMediaDir = (home: string) => path.join(home, ".gemini", "antigravity-cli", "brain");
+
+const CONV_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+const STEP_INDEX_RE = /^\d{1,8}$/;
+const OFFLOADED_MEDIA_NAME_RE = /^media_[a-zA-Z0-9._-]{1,128}$/;
+
+function realOrResolve(target: string): string {
+  try {
+    return realpathSync(target);
+  } catch {
+    return path.resolve(target);
+  }
+}
+
+function matchesOffloadedSegments(rel: string, conversationId?: string | null): boolean {
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return false;
+  const parts = rel.split(path.sep);
+  if (parts.length !== 5) return false;
+  const [conv, sysGen, steps, stepIdx, fileName] = parts;
+  if (!conv || !CONV_ID_RE.test(conv)) return false;
+  if (conversationId && conv !== conversationId) return false;
+  if (sysGen !== ".system_generated" || steps !== "steps") return false;
+  if (!stepIdx || !STEP_INDEX_RE.test(stepIdx)) return false;
+  if (!fileName || fileName.includes("..") || !OFFLOADED_MEDIA_NAME_RE.test(fileName)) return false;
+  return true;
+}
+
+/**
+ * Whether `filePath` is strictly an offloaded MCP media file written by `agy` under
+ * `<accountHome>/.gemini/antigravity-cli/brain/<conv>/.system_generated/steps/<N>/media_<name>`
+ * (when `agy` drops MCP images larger than its 10 KB output threshold and offloads them to disk).
+ * Rejects traversal, non-media files, other conversations (when `conversationId` is known), and symlink escapes.
+ */
+export function isAgyOffloadedMediaPath(
+  filePath: string,
+  accountHome: string,
+  conversationId?: string | null,
+): boolean {
+  if (!filePath || !accountHome || filePath.includes("\0")) return false;
+  let local = filePath.trim();
+  if (local.startsWith("file://")) {
+    try {
+      local = fileURLToPath(local);
+    } catch {
+      return false;
+    }
+  }
+  if (!local || !path.isAbsolute(local)) return false;
+  const brainDir = path.resolve(agyOffloadedMediaDir(accountHome));
+  const resolved = path.resolve(local);
+  const realBrain = realOrResolve(brainDir);
+
+  let target = resolved;
+  try {
+    const st = lstatSync(resolved);
+    if (!st.isFile()) return false;
+    target = realpathSync(resolved);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") return false;
+    // Non-existent path (e.g. unit test or pre-check): normalize any symlinked ancestor (like macOS /var -> /private/var).
+    if (realBrain !== brainDir && resolved.startsWith(`${brainDir}${path.sep}`)) {
+      target = path.join(realBrain, resolved.slice(brainDir.length + 1));
+    }
+  }
+  return matchesOffloadedSegments(path.relative(realBrain, target), conversationId);
+}
+
+/**
+ * Whether a tool call is a read-only `read_file` / `view_file` targeting only offloaded MCP media for this account
+ * (and conversation, when known).
+ */
+export function isAgyOffloadedMediaRead(
+  name: unknown,
+  args: Record<string, unknown> | undefined,
+  accountHome: string | undefined,
+  conversationId?: string | null,
+  locations?: unknown,
+): boolean {
+  if (!accountHome || (name !== "read_file" && name !== "view_file")) return false;
+  const paths: string[] = [];
+  if (args) {
+    const direct = args.Path ?? args.path ?? args.AbsolutePath ?? args.file_path ?? args.filePath;
+    if (typeof direct === "string" && direct.trim()) paths.push(direct);
+  }
+  if (Array.isArray(locations)) {
+    for (const loc of locations) {
+      if (loc && typeof loc === "object" && !Array.isArray(loc)) {
+        const p = (loc as Record<string, unknown>).path;
+        if (typeof p === "string" && p.trim()) paths.push(p);
+      }
+    }
+  }
+  return paths.length > 0 && paths.every((p) => isAgyOffloadedMediaPath(p, accountHome, conversationId));
+}
 
 /** The agent Lodi's turns run as (`--agent`): no built-in tool, our server's alone. */
 export const AGY_CHAT_AGENT = "agenteschat-chat";
@@ -114,6 +212,7 @@ export function writeAgySettings(
     permissions: {
       allow: [
         `mcp(${CODEX_MCP_SERVER}/*)`,
+        `read_file(${agyOffloadedMediaDir(home)})`,
         ...(profile === "work" ? AGY_NETWORK_COMMANDS.map((c) => `command(${c})`) : []),
       ],
     },
@@ -455,18 +554,18 @@ export function agyMcpConfig(command: string[] | undefined, tools: readonly stri
   return `${JSON.stringify({ mcpServers: { [CODEX_MCP_SERVER]: server } }, null, 2)}\n`;
 }
 
-/** Lodi's agent: none of the CLI's tools, no commands, never a subagent; it answers through our server. */
+/** Lodi's agent: our server's tools plus `read_file` restricted by `antigravityChatBreach` to offloaded MCP media. */
 export const agyChatAgent = (): string =>
   [
     "---",
     `name: ${AGY_CHAT_AGENT}`,
     "description: Answers the team in DougBot through the DougBot tools only.",
-    "tools: []",
+    "tools: [read_file]",
     "mainAgent: true",
     "subagent: false",
     "commandExecutionPolicy: off",
     "---",
-    "Use only the DougBot tools. Never read or write files, run commands, browse or start other agents.",
+    "Use only the DougBot tools. Never write files, run commands, browse or start other agents. You may call `read_file` only on `[Resource offloaded to file:///...]` media paths returned by DougBot tools.",
     "",
   ].join("\n");
 

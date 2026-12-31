@@ -2,7 +2,13 @@ import type { EventEmitter } from "node:events";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
 import type { BrainSteerReply } from "@dougbot/adapters/machine-protocol";
 import { ACP_METHOD_NOT_FOUND, ACP_PROTOCOL_VERSION, AcpConnection, AcpError } from "./acp";
-import { AGY_NETWORK_COMMANDS, agyLogExecutorError, agyLogHasNetworkAuthError, agyVerificationLink } from "./agy-home";
+import {
+  AGY_NETWORK_COMMANDS,
+  agyLogExecutorError,
+  agyLogHasNetworkAuthError,
+  agyVerificationLink,
+  isAgyOffloadedMediaRead,
+} from "./agy-home";
 import {
   AGY_NETWORK,
   AGY_RETRY_NOTICE,
@@ -98,14 +104,19 @@ export function agyNetworkCommand(line: string, programs: readonly string[] = AG
   return first.every((w) => w === "cd" || programs.includes(w)) && first.some((w) => programs.includes(w));
 }
 
-/** Whether a permission the CLI asks for is one this turn gives: our server's tools, a work turn's network command. */
-export function agyAcpAllows(call: Record<string, unknown>, profile: CommandProfile): boolean {
+/** Whether a permission the CLI asks for is one this turn gives: our server's tools, offloaded MCP media reads, a work turn's network command. */
+export function agyAcpAllows(
+  call: Record<string, unknown>,
+  profile: CommandProfile,
+  opts?: { accountHome?: string; conversationId?: string | null },
+): boolean {
   const name = str(call.name);
   const args = isRecord(call.args) ? call.args : isRecord(call.rawInput) ? call.rawInput : {};
   if (isOurAgyTool(name)) return true;
   // A contained runner's work turn has the whole box (doug-0080): nothing it asks for is refused.
   if (profile === "work" && runnerContained()) return true;
   if (name === "call_mcp_tool") return args.ServerName === CODEX_MCP_SERVER;
+  if (isAgyOffloadedMediaRead(name, args, opts?.accountHome, opts?.conversationId, call.locations)) return true;
   if (name === "run_command" && args.BypassSandbox === true) {
     return profile === "work" && agyNetworkCommand(str(args.CommandLine));
   }
@@ -436,7 +447,7 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
         const options = Array.isArray(p.options) ? p.options.filter(isRecord) : [];
         const allow =
           options.find((o) => str(o.kind) === "allow_once") ?? options.find((o) => str(o.kind).startsWith("allow"));
-        if (allow && agyAcpAllows(call, t.profile)) {
+        if (allow && agyAcpAllows(call, t.profile, { accountHome: input.account.home, conversationId: s.sessionId })) {
           return { outcome: { outcome: "selected", optionId: str(allow.optionId) } };
         }
         const args = isRecord(call.args) ? call.args : {};
