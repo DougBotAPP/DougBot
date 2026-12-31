@@ -61,6 +61,72 @@ function web(routes: Record<string, () => Response>, extra: Parameters<typeof cr
 describe("web_search", () => {
   beforeEach(() => resetAnswerIds());
 
+  test("Keenable is opt-in: ignored under auto, used first under webSearchProvider='keenable' with X-API-Key, and falls back on error", async () => {
+    const calls: { url: string; method?: string; apiKey?: string | null; body?: string }[] = [];
+    const makeSource = (extra: Parameters<typeof createWebToolSource>[0], failKeenable = false) =>
+      createWebToolSource({
+        fetch: async (url, init) => {
+          const headers = new Headers(init?.headers);
+          calls.push({
+            url,
+            method: init?.method,
+            apiKey: headers.get("x-api-key"),
+            body: typeof init?.body === "string" ? init.body : undefined,
+          });
+          if (url === "https://api.keenable.ai/v1/search") {
+            if (failKeenable) return new Response("error", { status: 502 });
+            return Response.json({
+              results: [{ title: "Keenable Hit", url: "https://keenable.example/doc", snippet: "Fast search result" }],
+            });
+          }
+          if (url.startsWith("https://html.duckduckgo.com/")) return new Response(DDG);
+          return new Response("not found", { status: 404 });
+        },
+        resolveHost: async () => ["93.184.216.34"],
+        ...extra,
+      });
+
+    const runSearch = async (source: ReturnType<typeof createWebToolSource>, query: string) => {
+      const tool = (await source.tools(ctx)).find((t) => t.name === "web_search");
+      if (!tool) throw new Error("web_search");
+      return tool.execute({ query }, ctx);
+    };
+
+    // Default ("auto"): Keenable key alone does NOT change provider order
+    const autoOut = await runSearch(makeSource({ keenableKey: "keen_secret" }), "default order");
+    expect(autoOut.data).toMatchObject({ provider: "duckduckgo" });
+    expect(calls.some((c) => c.url === "https://api.keenable.ai/v1/search")).toBe(false);
+
+    // Explicit opt-in ("keenable" + key): calls POST /v1/search with X-API-Key
+    calls.length = 0;
+    const keenOut = await runSearch(
+      makeSource({ webSearchProvider: "keenable", keenableKey: "keen_secret" }),
+      "typescript",
+    );
+    expect(keenOut.data).toMatchObject({
+      provider: "keenable",
+      cards: [{ title: "Keenable Hit", url: "https://keenable.example/doc", text: "Fast search result" }],
+    });
+    expect(calls[0]).toEqual({
+      url: "https://api.keenable.ai/v1/search",
+      method: "POST",
+      apiKey: "keen_secret",
+      body: JSON.stringify({ query: "typescript" }),
+    });
+
+    // Fallback to next provider if Keenable errors
+    calls.length = 0;
+    const fallbackOut = await runSearch(
+      makeSource({ webSearchProvider: "keenable", keenableKey: "keen_secret" }, true),
+      "fallback",
+    );
+    expect(fallbackOut.data).toMatchObject({ provider: "duckduckgo" });
+    expect(calls.map((c) => c.url)).toEqual([
+      "https://api.keenable.ai/v1/search",
+      "https://html.duckduckgo.com/html/?q=fallback",
+    ]);
+  });
+
   test("DuckDuckGo's HTML page with no key: titles, real links and snippets", async () => {
     expect(parseDuckDuckGoHtml(DDG)).toEqual([
       { title: "Notícia A", url: "https://news.example.com/a", snippet: "Texto & mais" },
