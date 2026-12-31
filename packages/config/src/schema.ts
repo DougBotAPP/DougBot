@@ -684,6 +684,15 @@ export const envVars = {
     optionalUrl,
     "Base URL of a SearXNG instance with the JSON format turned on (`search.formats: [html, json]`), optional. Agents' `web_search` uses it when `BRAVE_SEARCH_API_KEY` isn't set. It may be on your own network: only this server calls it.",
   ),
+  WEB_SEARCH_PROVIDER: search(
+    z.enum(["auto", "keenable"]).default("auto"),
+    "Which search provider agents' `web_search` uses first. `auto` (default) keeps the built-in order (`BRAVE_SEARCH_API_KEY`, `SEARXNG_URL`, Doug Wallet, browser, DuckDuckGo). `keenable` selects Keenable first when `KEENABLE_API_KEY` is also set.",
+  ),
+  KEENABLE_API_KEY: search(
+    optionalText,
+    "Keenable API key (https://docs.keenable.ai/api-reference/search), optional. Used by agents' `web_search` only when `WEB_SEARCH_PROVIDER=keenable` is explicitly set.",
+    { secret: true },
+  ),
   FIRECRAWL_LOCAL: search(
     z.enum(["on", "off"]).default("off"),
     "Firecrawl Local on this server (docs/adr/doug-0113-firecrawl-local.md): the `firecrawl-local` program, started by this process on loopback, reads pages as Markdown for agents' `web_fetch` (JavaScript pages and PDFs included) and gives them `web_map` and `web_crawl`, at no credits and with no account. It reaches public addresses only. Off by default here, so a server with no program starts nothing; every Docker compose file and native/desktop mode set `on` (and stay cleanly off when the binary is absent).",

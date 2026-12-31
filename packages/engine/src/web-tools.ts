@@ -98,6 +98,8 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 export interface WebToolDeps {
   braveKey?: string | null;
   searxngUrl?: string | null;
+  webSearchProvider?: "auto" | "keenable";
+  keenableKey?: string | null;
   /**
    * Firecrawl (docs/adr/doug-0068-firecrawl.md): `web_fetch` asks it for a page its own GET couldn't read (a block, a
    * captcha, an error, a page that is only a JavaScript shell). The hosted service with `key`, or the operator's own
@@ -319,7 +321,34 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     return (await res.json()) as Record<string, unknown>;
   };
 
+  const postJson = async (
+    url: string,
+    body: Record<string, unknown>,
+    headers: Record<string, string>,
+    signal?: AbortSignal,
+  ) => {
+    const res = await http(url, {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      signal: timeout(signal),
+    });
+    if (!res.ok) throw new Error(`answered ${res.status}`);
+    return (await res.json()) as Record<string, unknown>;
+  };
+
   const providers: Provider[] = [];
+  const useKeenable = deps.webSearchProvider === "keenable" && Boolean(deps.keenableKey);
+  if (useKeenable && deps.keenableKey) {
+    const key = deps.keenableKey;
+    providers.push({
+      id: "keenable",
+      async search(query, _limit, ctx) {
+        const data = await postJson("https://api.keenable.ai/v1/search", { query }, { "x-api-key": key }, ctx.signal);
+        return { results: keenableResults(data) };
+      },
+    });
+  }
   if (deps.braveKey) {
     const key = deps.braveKey;
     providers.push({
@@ -366,7 +395,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     return (await res.json()) as Record<string, unknown>;
   };
   const walletPaid: Paid = { model: "brave", costNanoUsd: BRAVE_SEARCH_NANO_USD };
-  if (wallet && !deps.braveKey && !deps.searxngUrl) {
+  if (wallet && !useKeenable && !deps.braveKey && !deps.searxngUrl) {
     providers.push({
       id: "brave",
       paid: walletPaid,
@@ -1759,6 +1788,15 @@ function braveResults(data: Record<string, unknown>): SearchResult[] {
   return list.map((r) => ({
     ...result(r.title, r.url, r.description),
     image: absolute(obj(r.thumbnail).src) || null,
+  }));
+}
+
+/** Keenable's web results (`POST https://api.keenable.ai/v1/search`). */
+function keenableResults(data: Record<string, unknown>): SearchResult[] {
+  const raw = Array.isArray(data.results) ? data.results : Array.isArray(data.data) ? data.data : [];
+  return (raw as Record<string, unknown>[]).map((r) => ({
+    ...result(r.title, r.url, r.snippet ?? r.description ?? r.content),
+    image: null,
   }));
 }
 

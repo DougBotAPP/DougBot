@@ -907,7 +907,11 @@ export function buildEngine(o: EngineOptions) {
       places: Boolean(config.GOOGLE_PLACES_API_KEY),
     };
     const own = {
-      "web-search": Boolean(config.BRAVE_SEARCH_API_KEY || config.SEARXNG_URL),
+      "web-search": Boolean(
+        config.BRAVE_SEARCH_API_KEY ||
+          config.SEARXNG_URL ||
+          (config.WEB_SEARCH_PROVIDER === "keenable" && config.KEENABLE_API_KEY),
+      ),
       "web-scrape": Boolean(o.firecrawlLocal || config.FIRECRAWL_API_KEY || config.FIRECRAWL_URL),
       places: Boolean(config.GOOGLE_PLACES_API_KEY),
     };
@@ -996,6 +1000,8 @@ export function buildEngine(o: EngineOptions) {
   const webTools = createWebToolSource({
     braveKey: config.BRAVE_SEARCH_API_KEY,
     searxngUrl: config.SEARXNG_URL,
+    webSearchProvider: config.WEB_SEARCH_PROVIDER,
+    keenableKey: config.KEENABLE_API_KEY,
     // Firecrawl Local first, at no credits (docs/adr/doug-0113-firecrawl-local.md); pages it or a plain GET can't
     // read, through Firecrawl when it is set (docs/adr/doug-0068-firecrawl.md).
     firecrawlLocal: o.firecrawlLocal ?? null,
