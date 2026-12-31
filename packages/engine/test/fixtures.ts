@@ -223,6 +223,8 @@ async function buildFixture(
     /** Add the built-in `request_permission` tool. */
     permissionTools?: boolean;
     /** Add the built-in `ask_agent` tool. */
+    /** A colleague's question is answered first by the cheap model, reads only (doug-0258). */
+    talkLane?: boolean;
     askAgent?: boolean;
     /** Add the built-in `react` tool. */
     react?: boolean;
@@ -500,6 +502,7 @@ async function buildFixture(
     workAutoMinMs: options.workAuto?.minMs,
     workTickMs: options.workAuto?.tickMs ?? 60_000,
     ...(options.brains ? { brains: options.brains } : {}),
+    ...(options.talkLane ? { talkLane: true } : {}),
   };
   const handlers = createJobHandlers(jobDeps);
 

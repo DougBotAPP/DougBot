@@ -679,6 +679,16 @@ import { isT3CoderAgent } from "./t3-code/eligible";
 import { isT3Tool } from "./t3-code/tools";
 import { tableAnswer } from "./table-answer";
 import { sameTableQuestion, tableFollowUp } from "./table-follow-up";
+import {
+  dropTalkSession,
+  handToWork,
+  onTalkStopped,
+  type TalkHandover,
+  TalkNeedsWork,
+  talkFellShort,
+  talkPass,
+  talkStateOf,
+} from "./talk-lane";
 import { agentNamePrompts, FIND_AGENT_TOOL, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
 import { type PreviousThreadRun, previousThreadRun } from "./thread-previous-run";
@@ -856,6 +866,11 @@ const DECIDED_LINE_MAX = 2000;
  * Brains (`brains/*`) only think: one turn in, neutral events out.
  */
 export interface EngineDeps {
+  /**
+   * `AGENT_TALK_LANE`: a colleague's question is answered first by the cheapest model of the agent's own AI, which only
+   * reads (docs/adr/doug-0258-talk-lane.md). Absent: the agent's own AI answers it.
+   */
+  talkLane?: boolean;
   /** A CLI-session agent's lane limits (docs/adr/doug-0068-agent-as-cli-session.md §7); absent: the defaults. */
   cliLanes?: { maxTaskTurns?: number; slots?: number };
   db: Database;
@@ -1890,9 +1905,18 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
   const whatsappTyping: { current: WhatsAppTypingHandle | null } = { current: null };
   try {
     // Its rows name the agent or routine that acted, not the system (docs/adr/doug-0152-auditable-ai-governance.md §3).
-    return await asRunWork(deps.db, runId, () =>
-      withRunReadMemo(() => executeRunInner(deps, runId, options, prof, abort.signal, steerGate, whatsappTyping)),
-    );
+    const attempt = () =>
+      asRunWork(deps.db, runId, () =>
+        withRunReadMemo(() => executeRunInner(deps, runId, options, prof, abort.signal, steerGate, whatsappTyping)),
+      );
+    try {
+      return await attempt();
+    } catch (error) {
+      // The cheap model met work: the agent's own AI starts the run again, whole (docs/adr/doug-0258-talk-lane.md).
+      if (!(error instanceof TalkNeedsWork)) throw error;
+      steerGate.close();
+      if (await handToWork(deps.db, runId, error.why)) return await attempt();
+    }
   } finally {
     steerGate.close();
     clearInterval(heartbeat);
@@ -2294,6 +2318,8 @@ async function executeRunInner(
   let transcript = run.transcript as unknown as Transcript | null;
   /** Who thinks for this run (set before the first turn). */
   let brainPlan: BrainPlan | null = null;
+  /** The cheap model of the agent's AI answers a colleague's question, reads only (docs/adr/doug-0258-talk-lane.md). */
+  let talking = false;
   /** What thought for the right hand in place of its own plan (`rightHandStandIn`): its reply gets one line saying so. */
   let standInUsed: RightHandStandIn | null = null;
   /** The backup account picked before the turn in place of the agent's own: its reply gets one line saying so. */
@@ -2369,6 +2395,7 @@ async function executeRunInner(
       reportMessage = null;
       await recordRoutineReportMessage({ db, pubsub: deps.pubsub }, { orgId: run.orgId, ...posted }).catch(() => {});
     }
+    if (talking) await dropTalkSession(db, run.id).catch(() => {});
     // The turn's bridge tokens die with it (a resumed turn gets a new one).
     if (brainPlan && brainPlan.kind !== "model") await revokeRunToolTokens(db, { runId: run.id }).catch(() => {});
     if (status === "done" || status === "failed" || status === "canceled") {
@@ -2647,8 +2674,11 @@ async function executeRunInner(
     pendingBrainUpdate = null;
     await recordRunBrain(db, run.id, b);
   };
+  /** Set once the run knows its agent: a pass of the cheap model ends here instead of failing or waiting. */
+  let leaveTalk: (why: TalkHandover) => Promise<void> = async () => {};
   /** `ledger`: the routine run's coded reason when the run error's own code isn't the right one. */
   const fail = async (reason: string, ledger?: { code: string; detail?: string }) => {
+    await leaveTalk("failed");
     // The turn after a held reply failed (its provider, its plan): that reply is still the answer, and it goes out.
     if (
       endWithHeld &&
@@ -2914,6 +2944,14 @@ async function executeRunInner(
   const heldBack: string[] = [];
   // Where the workspace lets cheap API models run as OpenCode on the agent's computer, one that can moves there now
   // (docs/adr/doug-0109-cheap-models-lab-path.md); no query for any other agent.
+  /** Ends a pass that can't answer: what was queued is written first, so nothing lands on the run that starts again. */
+  leaveTalk = async (why) => {
+    if (!talking) return;
+    initialTranscriptPending = null;
+    pendingBrainUpdate = null;
+    await deferred;
+    throw new TalkNeedsWork(why);
+  };
   /** Whose AI the right hand's run thinks with (ADR 0137 §11); null for any other agent. */
   let thinksFor: Awaited<ReturnType<typeof rightHandPerson>> | null = null;
   // Read the message once for personal control, prompt setup and reply policy. A thread's
@@ -2925,7 +2963,12 @@ async function executeRunInner(
       // The right hand thinks with the AI of the person whose DM this is, when they chose their own (ADR 0137 §11).
       const asStored = stored && isRightHand(stored) ? (await withPersonalBrain(db, stored, thinksFor)).agent : stored;
       // A routine's own AI (or a ronda's model) thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md).
-      return asStored ? await withRoutineBrain(db, asStored, run) : asStored;
+      const own = asStored ? await withRoutineBrain(db, asStored, run) : asStored;
+      const cheap = own
+        ? await talkPass(db, own, run, { on: deps.talkLane === true, mayOpen: own === stored && !own.archivedAt })
+        : null;
+      talking = cheap !== null;
+      return cheap ?? own;
     }),
     topTrigger ??
       (needsContext
@@ -5235,7 +5278,9 @@ async function executeRunInner(
     mayResumeWith,
     asker,
     // A routine's or any background run's work never continues a conversation's session, nor the other way.
-    fresh: Boolean(viaRoutine) || run.background,
+    // Nor does the cheap model's pass, which must not wake what the agent's own AI keeps warm.
+    fresh: Boolean(viaRoutine) || run.background || talking,
+    talk: talking,
     promptKey: transcript.promptKey,
     standingKey: transcript.standingKey,
     triggerMeta: triggerMessage?.meta ?? null,
@@ -6626,6 +6671,7 @@ async function executeRunInner(
     u: BrainUnavailability & { queued?: boolean; retryAt?: number; cause?: TurnFailureCause },
     look?: "first" | "again",
   ): Promise<"fallback" | "waited" | "failed" | "no" | "back" | "canceled" | "moved"> => {
+    await leaveTalk("failed");
     const from = plan.kind;
     if (from === "model" || u.code === "paid_api_blocked" || u.code === "ai_source_blocked") return "no";
     const t = transcript as Transcript;
@@ -8363,6 +8409,11 @@ async function executeRunInner(
       // A restart announced ahead (ADR doug-0005): between two turns is where the run stops, checkpointed, for the
       // next instance; `isCanceled` throws the handback.
       yieldForRestart(run.id);
+      if (talking) {
+        if ((await talkStateOf(db, run.id)) !== "open") await leaveTalk("acted");
+        // More was sent to it: maybe work, and never the cheap model's to read.
+        if ((await unreadNow(db, run.id)).length > 0) await leaveTalk("more_work");
+      }
       // Earlier turns may hit the cap before claiming the inbox. The first turn
       // checks the row as it claims messages, including after any wait for triage.
       const atCap = run.turns >= maxTurns && !transcript.closingReply;
@@ -8707,7 +8758,7 @@ async function executeRunInner(
           if (admitted?.fromLine && !askingForRoom)
             void publishQueueChanged(deps.pubsub, run.orgId, admitted.machineId).catch(() => {});
         },
-        quiet: run.background,
+        quiet: run.background || talking,
         scrub: isRightHand(agent),
         holds: () => transcript?.checkClaims === true,
         checkReport: () => !!transcript?.failureReport,
@@ -8727,7 +8778,7 @@ async function executeRunInner(
               silent: async () => silenceLine(run.agentId, await askerLocale(), trigger.body),
             }
           : {}),
-        skip: run.background || transcript.checkClaims === true || Boolean(transcript.saidNow?.length),
+        skip: run.background || talking || transcript.checkClaims === true || Boolean(transcript.saidNow?.length),
         say: async (text, only) => {
           if (copiesHouseMaterial(text)) return true;
           const t = transcript;
@@ -8757,9 +8808,15 @@ async function executeRunInner(
         unregisterTurnAbort(run.id, turnAbort);
         continue;
       }
+      /** Cuts the cheap model's turn the moment the gateway stops its pass. */
+      const talkCut = talking ? new AbortController() : null;
+      const offTalkCut = talkCut ? onTalkStopped(run.id, () => talkCut.abort()) : undefined;
       const deadline = plan.kind === "model" ? firstOutputDeadline() : undefined;
       const io: BrainIO = {
-        signal: turnAbort ? AbortSignal.any([signal, turnAbort.signal]) : signal,
+        signal:
+          turnAbort || talkCut
+            ? AbortSignal.any([signal, ...(turnAbort ? [turnAbort.signal] : []), ...(talkCut ? [talkCut.signal] : [])])
+            : signal,
         ...(deadline === undefined ? {} : { firstOutputMs: deadline }),
         // Brains that run a tool inline (not by yielding `tool_call`). The model brain doesn't; computer
         // brains go through the runner bridge. Both take the bridge's path: a gated call suspends the run,
@@ -8767,7 +8824,7 @@ async function executeRunInner(
         executeTool: (call) =>
           executeToolForRun(deps, { orgId: run.orgId, agentId: run.agentId, runId: run.id, machineId: "" }, call),
         // A computer brain's turn that can take messages mid-turn (live steering).
-        steerable: (steer) => live.steerable(steer),
+        ...(talking ? {} : { steerable: (steer) => live.steerable(steer) }),
       };
       const prompt = plan.kind === "model" ? triggerText : (nextPrompt ?? triggerText);
       // A computer brain's turn: the transcript is saved (the bridge's pauses join it), and the turn's
@@ -9587,6 +9644,7 @@ async function executeRunInner(
         ).finally(async () => {
           reasoning.end();
           offCalls();
+          offTalkCut?.();
           // A line already on its way out lands before the reply it must never follow.
           await aloud.end();
           return live.endTurn();
@@ -9671,6 +9729,8 @@ async function executeRunInner(
         const spoke = deltas.hasText();
         // Canceled mid-stream: the gateway recorded the usage so far; keep the text so far.
         if (await isCanceled()) return stopCanceled(deltas.text(), deltas.answer());
+        // Stopped at its first try to act, or its AI failed: either way the agent's own AI has the question.
+        await leaveTalk(talkCut?.signal.aborted ? "acted" : "failed");
         // Keep the sequence moving: a retried turn must not reuse numbers the app already saw (it drops them).
         if (error instanceof BrainFailure) {
           const cause = accountFailureCause(error.code, error.provider.cause);
@@ -10329,6 +10389,11 @@ async function executeRunInner(
         return stopCanceled("");
       }
       const toolUses = result.toolCalls;
+      if (talking) {
+        if ((await talkStateOf(db, run.id)) !== "open") await leaveTalk("acted");
+        const answered = result.stopReason !== "tool_use" || toolUses.length === 0;
+        if (answered && (result.stopReason === "max_tokens" || talkFellShort(turnText))) await leaveTalk("unfinished");
+      }
       if (result.stopReason === "tool_use" && toolUses.length > 0 && toolScope) {
         hadTools = true;
         const calls: NonNullable<Transcript["pending"]>["calls"] = [];
@@ -11647,6 +11712,7 @@ async function executeRunInner(
       return;
     }
   } catch (error) {
+    if (error instanceof TalkNeedsWork) throw error;
     // A state change lost to a cancel (the final or suspend transition found `canceled`): end as canceled.
     if (await isCanceled().catch(() => false)) return stopCanceled("");
     // A value the database refuses fails every retry, and a last try has none left: the run fails now and says

@@ -1809,6 +1809,10 @@ export const envVars = {
     z.enum(["off", "free"]).default("off"),
     "Where a workspace that hasn't chosen lets its cheap API models (DeepSeek V4.1 Flash) run as OpenCode's CLI on the agent's computer, as a CLI session (docs/adr/doug-0109-cheap-models-lab-path.md). `free`: on OpenCode's free models, which need no key and may train on what they're sent, so set it only where that is acceptable for every workspace that follows it. `off` (default): they stay on the API; with a server that was on `free`, an agent this default moved goes back at its next run. A workspace's own setting wins; an agent a person moved or put back on the API is left where they put it.",
   ),
+  AGENT_TALK_LANE: operator(
+    defaultOff,
+    "`on`: when an agent asks another a question (`ask_agent`), the cheapest model of the asked agent's own AI answers it first and may only read (docs/adr/doug-0258-talk-lane.md). Its first try at anything else is stopped before it runs, and the agent's own AI does the whole request from the start. Work handed to an agent (`tell_agent`) always goes to its own AI. `off` (default): the agent's own AI answers everything.",
+  ),
   TELEMETRY: usageReport(
     defaultOn,
     "Send anonymous usage statistics to DougBot once a day: counts such as people, agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive. Never messages, files, names or sites. `off` stops it, whatever the switch in Settings → General says (the installation's owner can turn it off there too). `docker compose run --rm dougbot telemetry` prints exactly what would be sent (https://dougbot.app/docs/install-on-a-server#data).",
