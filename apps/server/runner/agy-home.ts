@@ -41,7 +41,7 @@ const OFFLOADED_MEDIA_NAME_RE = /^media_[a-zA-Z0-9._-]{1,128}$/;
 
 function realOrResolve(target: string): string {
   try {
-    return realpathSync(target);
+    return realpathSync.native(target);
   } catch {
     return path.resolve(target);
   }
@@ -89,7 +89,7 @@ export function isAgyOffloadedMediaPath(
   try {
     const st = lstatSync(resolved);
     if (!st.isFile()) return false;
-    target = realpathSync(resolved);
+    target = realpathSync.native(resolved);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") return false;
     // Non-existent path (e.g. unit test or pre-check): normalize any symlinked ancestor (like macOS /var -> /private/var).
