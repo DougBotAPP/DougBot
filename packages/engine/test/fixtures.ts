@@ -225,6 +225,8 @@ async function buildFixture(
     /** Add the built-in `ask_agent` tool. */
     /** A colleague's question is answered first by the cheap model, reads only (doug-0258). */
     talkLane?: boolean;
+    /** `AGENT_HANDED_WORK_MEDIUM` (docs/adr/doug-0259-handed-work-tier.md). */
+    handedWorkMedium?: boolean;
     askAgent?: boolean;
     /** Add the built-in `react` tool. */
     react?: boolean;
@@ -502,7 +504,8 @@ async function buildFixture(
     workAutoMinMs: options.workAuto?.minMs,
     workTickMs: options.workAuto?.tickMs ?? 60_000,
     ...(options.brains ? { brains: options.brains } : {}),
-    ...(options.talkLane ? { talkLane: true } : {}),
+    ...(options.talkLane ? { talkLane: () => true } : {}),
+    ...(options.handedWorkMedium ? { handedWorkMedium: () => true } : {}),
   };
   const handlers = createJobHandlers(jobDeps);
 

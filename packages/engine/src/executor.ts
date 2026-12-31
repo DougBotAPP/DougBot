@@ -192,6 +192,7 @@ import {
   UNAVAILABLE_CODES,
 } from "./brains/select";
 import { recordSessionStart, type SessionStartReason } from "./brains/session-metrics";
+import { hardTask } from "./brains/task-effort";
 import {
   BRAIN_NAMES,
   BRAIN_PLAN_NAMES,
@@ -681,6 +682,7 @@ import { tableAnswer } from "./table-answer";
 import { sameTableQuestion, tableFollowUp } from "./table-follow-up";
 import {
   dropTalkSession,
+  handedRequest,
   handToWork,
   onTalkStopped,
   type TalkHandover,
@@ -870,7 +872,12 @@ export interface EngineDeps {
    * `AGENT_TALK_LANE`: a colleague's question is answered first by the cheapest model of the agent's own AI, which only
    * reads (docs/adr/doug-0258-talk-lane.md). Absent: the agent's own AI answers it.
    */
-  talkLane?: boolean;
+  talkLane?: (orgId: string) => boolean;
+  /**
+   * `AGENT_HANDED_WORK_MEDIUM`: ordinary work another agent handed over is done by the medium tier of a plan brain on
+   * "Automático" (docs/adr/doug-0259-handed-work-tier.md). Absent: by the large one.
+   */
+  handedWorkMedium?: (orgId: string) => boolean;
   /** A CLI-session agent's lane limits (docs/adr/doug-0068-agent-as-cli-session.md §7); absent: the defaults. */
   cliLanes?: { maxTaskTurns?: number; slots?: number };
   db: Database;
@@ -2965,7 +2972,10 @@ async function executeRunInner(
       // A routine's own AI (or a ronda's model) thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md).
       const own = asStored ? await withRoutineBrain(db, asStored, run) : asStored;
       const cheap = own
-        ? await talkPass(db, own, run, { on: deps.talkLane === true, mayOpen: own === stored && !own.archivedAt })
+        ? await talkPass(db, own, run, {
+            on: deps.talkLane?.(run.orgId) === true,
+            mayOpen: own === stored && !own.archivedAt,
+          })
         : null;
       talking = cheap !== null;
       return cheap ?? own;
@@ -5492,6 +5502,17 @@ async function executeRunInner(
     const kept = t.autoModel;
     // docs/adr/doug-0093-stable-cli-session.md: computer/plan brains keep a fixed model per agent instead of calling
     // the per-turn auto-model judge, avoiding prompt-cache splits across tiers.
+    // Another maker's coding plan has its own models, not Claude's tiers.
+    const request =
+      !kept &&
+      autoBrain &&
+      deps.handedWorkMedium?.(run.orgId) === true &&
+      !isRightHand(agent) &&
+      !planOf(brainPlan.account?.provider)
+        ? await handedRequest(db, run)
+        : null;
+    const handed =
+      request !== null && !hardTask({ message: request, mission: !!brainPlan.missionId, retry: !!t.retryWith });
     const choice: AutoModelRecord =
       kept ??
       (brainPlan.kind !== "model"
@@ -5508,7 +5529,7 @@ async function executeRunInner(
               !brainPlan.customSlotKey &&
               agent.brain === brainPlan.kind
               ? {
-                  message: question,
+                  message: request ?? question,
                   mission: !!brainPlan.missionId,
                   retry: !!t.retryWith,
                   light: !!t.lightTurn,
@@ -5516,6 +5537,7 @@ async function executeRunInner(
                   usage: brainPlan.usage,
                 }
               : undefined,
+            handed,
           )
         : await (autoAsked ?? (needsContext ? askAuto() : Promise.resolve(fallbackChoice("kept")))));
     const line: AutoLine =

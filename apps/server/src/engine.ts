@@ -22,7 +22,7 @@ import {
   type StorageHost,
   type VoiceOut,
 } from "@dougbot/adapters";
-import { type Config, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "@dougbot/config";
+import { type Config, connectorOAuthApps, githubAppConfig, mcpCallerIdentity, onForWorkspace } from "@dougbot/config";
 import type { Database } from "@dougbot/db";
 import {
   AGENT_PICTURE_JOB,
@@ -2003,7 +2003,8 @@ export function buildEngine(o: EngineOptions) {
     maxOutputTokens: config.AGENT_MAX_OUTPUT_TOKENS,
     contextMessages: config.AGENT_CONTEXT_MESSAGES,
     promptCacheTtl: config.PROMPT_CACHE_TTL,
-    talkLane: config.AGENT_TALK_LANE === "on",
+    talkLane: (orgId) => onForWorkspace(config.AGENT_TALK_LANE, orgId),
+    handedWorkMedium: (orgId) => onForWorkspace(config.AGENT_HANDED_WORK_MEDIUM, orgId),
     blockSpec: (orgId, artifactId, version) => blockSpecAt(artifacts, orgId, artifactId, version),
     maxHops: config.AGENT_MAX_HOPS,
     onTiming: o.onTiming,

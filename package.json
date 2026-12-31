@@ -61,6 +61,7 @@
     "eval:web-fetch": "bun --env-file=.env packages/engine/eval/web-fetch.ts",
     "eval:routing": "bun --env-file=.env packages/engine/eval/routing.ts",
     "eval:doug": "bun --env-file=.env packages/engine/eval/doug-bench.ts",
+    "eval:handed-work": "bun packages/engine/eval/handed-work.ts",
     "eval:talk": "bun packages/engine/eval/talk-lane.ts",
     "eval:brain-floor": "bun apps/server/scripts/brain-floor.ts"
   },

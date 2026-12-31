@@ -133,6 +133,19 @@ const relayOrigin = z
 const switchSetting = z.stringbool().transform((on): "on" | "off" => (on ? "on" : "off"));
 const defaultOn = switchSetting.default("on");
 const defaultOff = switchSetting.default("off");
+/** A switch that can also be on for some workspaces only: their ids, comma-separated (`onForWorkspace`). */
+const perWorkspace = z
+  .union([
+    switchSetting,
+    z
+      .string()
+      .regex(/^\s*[0-9a-f-]{36}(\s*,\s*[0-9a-f-]{36})*\s*$/i, "must be on, off or workspace ids separated by commas")
+      .transform((ids) => ids.toLowerCase().replace(/\s/g, "")),
+  ])
+  .default("off");
+/** Whether a `perWorkspace` setting is on for this workspace. */
+export const onForWorkspace = (setting: string, orgId: string) =>
+  setting === "on" || (setting !== "off" && setting.split(",").includes(orgId.toLowerCase()));
 
 export const envVars = {
   NODE_ENV: server(
@@ -1809,9 +1822,13 @@ export const envVars = {
     z.enum(["off", "free"]).default("off"),
     "Where a workspace that hasn't chosen lets its cheap API models (DeepSeek V4.1 Flash) run as OpenCode's CLI on the agent's computer, as a CLI session (docs/adr/doug-0109-cheap-models-lab-path.md). `free`: on OpenCode's free models, which need no key and may train on what they're sent, so set it only where that is acceptable for every workspace that follows it. `off` (default): they stay on the API; with a server that was on `free`, an agent this default moved goes back at its next run. A workspace's own setting wins; an agent a person moved or put back on the API is left where they put it.",
   ),
+  AGENT_HANDED_WORK_MEDIUM: operator(
+    perWorkspace,
+    "`on`, or workspace ids separated by commas: work one agent hands another is done by the medium model of its plan (Claude Code's Sonnet, Codex's middle model) when the agent is on Automático (docs/adr/doug-0259-handed-work-tier.md). Missions, retries and requests that name a deploy, a migration, security or an incident keep the large one, and so does an agent whose model a person picked. `off` (default): the large one does all of it.",
+  ),
   AGENT_TALK_LANE: operator(
-    defaultOff,
-    "`on`: when an agent asks another a question (`ask_agent`), the cheapest model of the asked agent's own AI answers it first and may only read (docs/adr/doug-0258-talk-lane.md). Its first try at anything else is stopped before it runs, and the agent's own AI does the whole request from the start. Work handed to an agent (`tell_agent`) always goes to its own AI. `off` (default): the agent's own AI answers everything.",
+    perWorkspace,
+    "`on`, or workspace ids separated by commas: when an agent asks another a question (`ask_agent`), the cheapest model of the asked agent's own AI answers it first and may only read (docs/adr/doug-0258-talk-lane.md). Its first try at anything else is stopped before it runs, and the agent's own AI does the whole request from the start. Work handed to an agent (`tell_agent`) always goes to its own AI. `off` (default): the agent's own AI answers everything.",
   ),
   TELEMETRY: usageReport(
     defaultOn,

@@ -115,10 +115,13 @@ export function pinnedPlanModel(kind: BrainKind): string | undefined {
   return undefined;
 }
 
-/** Decide effort once per run, keeping the model and its warm session (doug-0093). */
-export function pinnedPlanChoice(kind: BrainKind, smallPlan = false, task?: PlanTask): AutoChoice {
+/**
+ * Decide effort once per run, keeping the model and its warm session (doug-0093). `handed`: ordinary work another agent
+ * handed over, which the medium tier does (docs/adr/doug-0259-handed-work-tier.md).
+ */
+export function pinnedPlanChoice(kind: BrainKind, smallPlan = false, task?: PlanTask, handed = false): AutoChoice {
   const { effort, reason } = taskEffort(kind, smallPlan, task);
-  const tier = smallPlan ? "medium" : "large";
+  const tier = smallPlan || handed ? "medium" : "large";
   return { tier, effort, reason: `Kept the ${tier} tier with ${effort} effort (${reason}).`, source: "kept" };
 }
 

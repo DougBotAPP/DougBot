@@ -20,6 +20,7 @@ export {
   type EnvVarName,
   envVars,
   LEGACY_ENV_NAMES,
+  onForWorkspace,
 } from "./schema";
 
 /**

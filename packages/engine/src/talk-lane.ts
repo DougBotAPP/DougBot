@@ -146,14 +146,29 @@ export async function talkThinker(db: Executor, agent: Agent): Promise<Agent | n
   return { ...agent, model, brainEffort: null };
 }
 
-/** Only questions woke the run, and at least one: a hand-off (`tell_agent`) is work from the start. */
-async function onlyQuestions(db: Executor, run: Pick<AgentRun, "id" | "orgId">): Promise<boolean> {
-  if (!(await mayHaveRows(db, run.orgId, "consultations"))) return false;
-  const rows = await db
-    .select({ kind: agentConsultations.kind })
+/** What other agents sent that woke the run. */
+async function askedOf(db: Executor, run: Pick<AgentRun, "id" | "orgId">) {
+  if (!(await mayHaveRows(db, run.orgId, "consultations"))) return [];
+  return db
+    .select({ kind: agentConsultations.kind, text: agentConsultations.question })
     .from(agentConsultations)
     .where(and(eq(agentConsultations.orgId, run.orgId), eq(agentConsultations.targetRunId, run.id)));
+}
+
+/** Only questions woke the run, and at least one: a hand-off (`tell_agent`) is work from the start. */
+async function onlyQuestions(db: Executor, run: Pick<AgentRun, "id" | "orgId">): Promise<boolean> {
+  const rows = await askedOf(db, run);
   return rows.length > 0 && rows.every((r) => r.kind === "question");
+}
+
+/** What another agent asked or handed over, in its words, for a run that answers it; null: any other run. */
+export async function handedRequest(
+  db: Executor,
+  run: Pick<AgentRun, "id" | "orgId" | "trigger" | "hop">,
+): Promise<string | null> {
+  if (run.trigger !== "dm" || run.hop === 0) return null;
+  const rows = await askedOf(db, run);
+  return rows.length > 0 ? rows.map((r) => r.text).join("\n") : null;
 }
 
 /**
