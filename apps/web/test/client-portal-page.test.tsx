@@ -341,3 +341,61 @@ test("the shared results link opens an empty report and changing tokens clears i
     window.history.replaceState(null, "", previous);
   }
 });
+
+test("client portal theme toggle works on desktop and mobile, defaults to dark, and stays isolated from the team app key", async () => {
+  localStorage.removeItem("dougbot.portal.theme");
+  localStorage.setItem("agentes.theme", "light");
+  const originalMatchMedia = window.matchMedia;
+  try {
+    // Desktop: segmented control in sidebar footer near "Enviado por"
+    window.matchMedia = ((q: string) => ({
+      matches: false,
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    serve([post({})]);
+    const desktop = render(<ClientPortalPage token="tok-123" />);
+    await settle(4);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(desktop.container.querySelector(".cp-side__foot .cp-side__theme")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(desktop.getByRole("radio", { name: /^(Claro|Light)$/ }));
+    });
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("dougbot.portal.theme")).toBe("light");
+    expect(localStorage.getItem("agentes.theme")).toBe("light");
+
+    await act(async () => {
+      fireEvent.click(desktop.getByRole("radio", { name: /^(Escuro|Dark)$/ }));
+    });
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("dougbot.portal.theme")).toBeNull();
+    expect(localStorage.getItem("agentes.theme")).toBe("light");
+    desktop.unmount();
+
+    // Mobile: icon button in top bar next to the notification bell
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes("max-width: 767px"),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    const mobile = render(<ClientPortalPage token="tok-123" />);
+    await settle(4);
+    const actions = mobile.container.querySelector(".cp-top__actions");
+    expect(actions?.querySelectorAll(".cp-iconbtn")).toHaveLength(2);
+    const toggleBtn = mobile.getByRole("button", { name: /Mudar para tema claro|Switch to light theme/ });
+    await act(async () => {
+      fireEvent.click(toggleBtn);
+    });
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("dougbot.portal.theme")).toBe("light");
+    mobile.unmount();
+  } finally {
+    window.matchMedia = originalMatchMedia;
+    localStorage.removeItem("dougbot.portal.theme");
+    localStorage.removeItem("agentes.theme");
+  }
+});

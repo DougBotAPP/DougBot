@@ -28,8 +28,20 @@
 .cp-side__foot {
   margin: auto 0 0;
   padding: 0 var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   color: var(--muted);
   font-size: var(--text-sm);
+}
+.cp-side__by {
+  margin: 0;
+}
+.cp-side__theme {
+  display: flex;
+}
+.cp-side__theme > * {
+  width: 100%;
 }
 .cp-side__foot strong {
   color: var(--ink);
@@ -163,6 +175,12 @@
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-2) 0 var(--space-4);
+}
+.cp-top__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
 }
 .cp-iconbtn {
   position: relative;
