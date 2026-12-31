@@ -7,6 +7,7 @@ import {
   LEGACY_ENV_NAMES,
   loadConfig,
   mcpCallerIdentity,
+  onForWorkspace,
   redactConfig,
   testConfig,
 } from "./index";
@@ -330,6 +331,18 @@ describe("loadConfig", () => {
   test("the cheap model answering colleagues is off unless AGENT_TALK_LANE says on", () => {
     expect(loadConfig(valid).AGENT_TALK_LANE).toBe("off");
     expect(loadConfig({ ...valid, AGENT_TALK_LANE: "on" }).AGENT_TALK_LANE).toBe("on");
+  });
+
+  test("a model switch between agents can be on for some workspaces only", () => {
+    const [a, b] = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
+    const set = (v?: string) =>
+      loadConfig({ ...valid, ...(v ? { AGENT_HANDED_WORK_MEDIUM: v } : {}) }).AGENT_HANDED_WORK_MEDIUM;
+    const on = (v?: string) => [a, b].map((id) => onForWorkspace(set(v), id));
+    expect(on()).toEqual([false, false]);
+    expect(on("on")).toEqual([true, true]);
+    expect(on(a.toUpperCase())).toEqual([true, false]);
+    expect(on(`${a}, ${b}`)).toEqual([true, true]);
+    expect(() => set("mine")).toThrow(/AGENT_HANDED_WORK_MEDIUM/);
   });
 
   test("the usage report is on unless TELEMETRY says off (on/off, or any yes/no word)", () => {

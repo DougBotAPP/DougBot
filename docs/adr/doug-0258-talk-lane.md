@@ -13,7 +13,7 @@ questions between agents in one busy workspace over 30 days, about half ended in
 
 ## Decision
 
-With `AGENT_TALK_LANE=on`, a run that only questions woke starts as a pass of the small tier of the asked agent's own
+With `AGENT_TALK_LANE` on (everywhere, or for the workspaces it names), a run that only questions woke starts as a pass of the small tier of the asked agent's own
 AI (`talk-lane.ts`), by tier and never by name, so it follows the model list.
 
 - **It may only read.** The Tool Gateway asks `talkAllows` before anything of a call runs or asks a person: what the
