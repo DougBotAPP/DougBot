@@ -29,6 +29,7 @@ import { IG, IgActions, IgAvatar, IgCaption, IgGlyph, IgHead } from "@/component
 import { PortalRequestError } from "./api";
 import { portalColors } from "./brand";
 import { calendarDays, calendarPosts, noticeDays } from "./days";
+import { type PortalThemePreference, usePortalTheme } from "./theme";
 import type {
   ClientPortalData,
   ClientPost,
@@ -80,6 +81,40 @@ interface Ctx {
   now: number;
   compact: boolean;
   say: (words: string) => void;
+}
+
+/** Sun or moon glyph matching the kit's 1.75 stroke weight for the compact mobile theme toggle. */
+function ThemeGlyph({ dark }: { dark: boolean }) {
+  return dark ? (
+    <svg
+      width={20}
+      height={20}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41" />
+    </svg>
+  ) : (
+    <svg
+      width={20}
+      height={20}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+    </svg>
+  );
 }
 
 /** The server's source, one quiet link, where it offers it (docs/adr/doug-0125-source-offer.md). */
@@ -134,6 +169,7 @@ export function ClientPortalApp({
   bell?: boolean;
 }) {
   const compact = useCompact();
+  const theme = usePortalTheme();
   const [view, setView] = useState<ClientView>(start);
   const [bell, setBell] = useState(bellAtStart);
   const [lastTab, setLastTab] = useState<PortalTab>("tab" in start ? start.tab : "approve");
@@ -197,10 +233,24 @@ export function ClientPortalApp({
               {unread > 0 && <span className="cp-count">{unread}</span>}
             </button>
           </nav>
-          <p className="cp-side__foot">
-            {w.sentBy} <strong>{data.team.name}</strong>
-            <SourceLink href={data.source} w={w} />
-          </p>
+          <div className="cp-side__foot">
+            <div className="cp-side__theme">
+              <Segmented<PortalThemePreference>
+                label={w.themeLabel}
+                value={theme.preference}
+                onValueChange={theme.setPreference}
+                options={[
+                  { value: "light", label: w.themeLight },
+                  { value: "dark", label: w.themeDark },
+                  { value: "system", label: w.themeSystem },
+                ]}
+              />
+            </div>
+            <p className="cp-side__by">
+              {w.sentBy} <strong>{data.team.name}</strong>
+              <SourceLink href={data.source} w={w} />
+            </p>
+          </div>
         </aside>
       )}
       <main className="cp-main">
@@ -217,15 +267,25 @@ export function ClientPortalApp({
             {compact && (
               <header className="cp-top">
                 <Brand ctx={ctx} />
-                <button
-                  type="button"
-                  className="cp-iconbtn"
-                  aria-label={w.noticesUnread(unread)}
-                  onClick={() => setBell(true)}
-                >
-                  <Icon name="bell" size={20} />
-                  {unread > 0 && <span className="cp-count cp-count--dot">{unread}</span>}
-                </button>
+                <div className="cp-top__actions">
+                  <button
+                    type="button"
+                    className="cp-iconbtn"
+                    aria-label={theme.resolved === "dark" ? w.themeSwitchToLight : w.themeSwitchToDark}
+                    onClick={theme.toggle}
+                  >
+                    <ThemeGlyph dark={theme.resolved === "dark"} />
+                  </button>
+                  <button
+                    type="button"
+                    className="cp-iconbtn"
+                    aria-label={w.noticesUnread(unread)}
+                    onClick={() => setBell(true)}
+                  >
+                    <Icon name="bell" size={20} />
+                    {unread > 0 && <span className="cp-count cp-count--dot">{unread}</span>}
+                  </button>
+                </div>
               </header>
             )}
             {tab === "approve" && <ApproveScreen ctx={ctx} onOpen={open} />}

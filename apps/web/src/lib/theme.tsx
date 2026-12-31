@@ -15,9 +15,13 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 const media = () =>
   typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 
+const isPortalRoute = () => typeof window !== "undefined" && /^\/p(?:\/|$)/.test(window.location.pathname);
+
+const themeStorageKey = () => (isPortalRoute() ? STORAGE_KEYS.portalTheme : STORAGE_KEYS.theme);
+
 /** Doug opens dark: the system's theme only when the person picked it ("system" is saved too). */
 function readPreference(): ThemePreference {
-  const saved = storage.get(STORAGE_KEYS.theme);
+  const saved = storage.get(themeStorageKey());
   return saved === "light" || saved === "system" ? saved : "dark";
 }
 
@@ -45,8 +49,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       const next = value === "system" ? (systemDark ? "dark" : "light") : value;
       if (next !== resolved) showThemeTurn(next === "dark");
       setPreferenceState(value);
-      if (value === "dark") storage.remove(STORAGE_KEYS.theme);
-      else storage.set(STORAGE_KEYS.theme, value);
+      const key = themeStorageKey();
+      if (value === "dark") storage.remove(key);
+      else storage.set(key, value);
     },
     [resolved, systemDark],
   );

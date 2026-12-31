@@ -33,8 +33,8 @@
     <script>
       // Apply the saved or system theme before the first paint (no flash).
       try {
-        // DougBot opens dark unless the person picked light, or the system's ("system").
-        var t = localStorage.getItem("agentes.theme");
+        var k = /^\/p(?:\/|$)/.test(location.pathname) ? "dougbot.portal.theme" : "agentes.theme";
+        var t = localStorage.getItem(k);
         if (t === "system") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         else if (t !== "light") t = "dark";
         document.documentElement.dataset.theme = t;

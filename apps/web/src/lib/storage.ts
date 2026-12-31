@@ -41,6 +41,7 @@ export function storedStrings(key: string): string[] {
 
 export const STORAGE_KEYS = {
   theme: "agentes.theme",
+  portalTheme: "dougbot.portal.theme",
   lastOrg: "dougbot.lastOrg",
   /** "1" after "Agora não" on "Suas rotinas param quando este computador dorme" (docs/adr/doug-0154-start-here.md). */
   sleepsNotice: "dougbot.sleepsNotice",
