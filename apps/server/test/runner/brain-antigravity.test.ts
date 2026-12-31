@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { accountCodeAad } from "@dougbot/adapters/machine-protocol";
 import { cutAtWord } from "@dougbot/adapters/redact";
@@ -32,12 +32,15 @@ import {
   agyLogExecutorError,
   agyLogHasNetworkAuthError,
   agyMcpConfig,
+  agyOffloadedMediaDir,
   agyRuntimeDir,
   agySignInOf,
   agySignInPathIn,
   agyTookFileToken,
   agyVerificationLink,
   dropAgySignIns,
+  isAgyOffloadedMediaPath,
+  isAgyOffloadedMediaRead,
   prepareAgyHome,
   writeAgySettings,
 } from "../../runner/agy-home";
@@ -147,7 +150,7 @@ test("the account's home: what a turn planted goes, our settings, our server alo
     toolPermission: "proceed-in-sandbox",
     allowNonWorkspaceAccess: false,
     useG1Credits: false,
-    permissions: { allow: [`mcp(${CODEX_MCP_SERVER}/*)`] },
+    permissions: { allow: [`mcp(${CODEX_MCP_SERVER}/*)`, `read_file(${agyOffloadedMediaDir(home)})`] },
   });
   // Turns pass `--disable-slash-commands`; `/usage` and `/logout` must still reach the CLI.
   expect(settings.disableSlashCommands).toBeUndefined();
@@ -156,16 +159,19 @@ test("the account's home: what a turn planted goes, our settings, our server alo
   const work = JSON.parse(readFileSync(path.join(home, ".gemini/antigravity-cli/settings.json"), "utf8"));
   expect(work.permissions.allow).toEqual([
     `mcp(${CODEX_MCP_SERVER}/*)`,
+    `read_file(${agyOffloadedMediaDir(home)})`,
     ...AGY_NETWORK_COMMANDS.map((c) => `command(${c})`),
   ]);
   expect(work.permissions.allow).not.toContain("command(bash)");
   expect(work.permissions.allow).not.toContain("command(python3)");
   prepareAgyHome(home, ["/usr/bin/agentes-runner"], "plan");
   const plan = JSON.parse(readFileSync(path.join(home, ".gemini/antigravity-cli/settings.json"), "utf8"));
-  expect(plan.permissions).toEqual({ allow: [`mcp(${CODEX_MCP_SERVER}/*)`] });
+  expect(plan.permissions).toEqual({
+    allow: [`mcp(${CODEX_MCP_SERVER}/*)`, `read_file(${agyOffloadedMediaDir(home)})`],
+  });
   expect(existsSync(agyRuntimeDir(home))).toBe(true);
   const agent = readFileSync(path.join(home, `.gemini/config/agents/${AGY_CHAT_AGENT}/agent.md`), "utf8");
-  expect(agent).toContain("tools: []");
+  expect(agent).toContain("tools: [read_file]");
   expect(agent).toContain("subagent: false");
 });
 
@@ -1741,3 +1747,95 @@ test.skipIf(!posix)(
   },
   25_000,
 );
+
+test("offloaded MCP media reads: allowed strictly for the current conversation's media_* files in ACP and chat", () => {
+  const home = tempDir("agy-media-");
+  dirs.push(home);
+  const conv = "conv-1234-abcd";
+  const otherConv = "conv-9999-zzzz";
+  const stepDir = path.join(home, ".gemini", "antigravity-cli", "brain", conv, ".system_generated", "steps", "4");
+  mkdirSync(stepDir, { recursive: true });
+  const mediaFile = path.join(stepDir, "media_0.png");
+  writeFileSync(mediaFile, "png-bytes");
+
+  const secretFile = path.join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token");
+  writeFileSync(secretFile, "{}");
+  const transcriptFile = path.join(
+    home,
+    ".gemini",
+    "antigravity-cli",
+    "brain",
+    conv,
+    ".system_generated",
+    "logs",
+    "transcript_full.jsonl",
+  );
+  mkdirSync(path.dirname(transcriptFile), { recursive: true });
+  writeFileSync(transcriptFile, "{}\n");
+  const otherConvMedia = path.join(
+    home,
+    ".gemini",
+    "antigravity-cli",
+    "brain",
+    otherConv,
+    ".system_generated",
+    "steps",
+    "1",
+    "media_0.png",
+  );
+  mkdirSync(path.dirname(otherConvMedia), { recursive: true });
+  writeFileSync(otherConvMedia, "other");
+
+  // Valid paths (direct path & file:// URL)
+  expect(isAgyOffloadedMediaPath(mediaFile, home, conv)).toBe(true);
+  expect(isAgyOffloadedMediaPath(`file://${mediaFile}`, home, conv)).toBe(true);
+  expect(isAgyOffloadedMediaPath(path.join(stepDir, "media_1.webp"), home, conv)).toBe(true);
+
+  // Rejects other conversations, logs, tokens, traversal, non-media names, and symlinks
+  expect(isAgyOffloadedMediaPath(otherConvMedia, home, conv)).toBe(false);
+  expect(isAgyOffloadedMediaPath(transcriptFile, home, conv)).toBe(false);
+  expect(isAgyOffloadedMediaPath(secretFile, home, conv)).toBe(false);
+  expect(isAgyOffloadedMediaPath(path.join(stepDir, "output.txt"), home, conv)).toBe(false);
+  expect(isAgyOffloadedMediaPath(path.join(stepDir, "..", "..", "logs", "transcript_full.jsonl"), home, conv)).toBe(
+    false,
+  );
+  if (posix) {
+    const link = path.join(stepDir, "media_escape.png");
+    symlinkSync(secretFile, link);
+    expect(isAgyOffloadedMediaPath(link, home, conv)).toBe(false);
+  }
+
+  // ACP permission helper allows read_file in both work and plan, only for offloaded media of this conversation
+  const acpOpts = { accountHome: home, conversationId: conv };
+  expect(agyAcpAllows({ name: "read_file", args: { Path: mediaFile } }, "work", acpOpts)).toBe(true);
+  expect(agyAcpAllows({ name: "read_file", args: { Path: mediaFile } }, "plan", acpOpts)).toBe(true);
+  expect(
+    agyAcpAllows(
+      { name: "read_file", rawInput: { path: mediaFile }, locations: [{ path: mediaFile }] },
+      "work",
+      acpOpts,
+    ),
+  ).toBe(true);
+  expect(agyAcpAllows({ name: "read_file", args: { Path: otherConvMedia } }, "work", acpOpts)).toBe(false);
+  expect(agyAcpAllows({ name: "read_file", args: { Path: secretFile } }, "work", acpOpts)).toBe(false);
+  expect(
+    agyAcpAllows(
+      { name: "read_file", args: { Path: mediaFile }, locations: [{ path: mediaFile }, { path: secretFile }] },
+      "work",
+      acpOpts,
+    ),
+  ).toBe(false);
+  expect(agyAcpAllows({ name: "write_file", args: { Path: mediaFile } }, "work", acpOpts)).toBe(false);
+  expect(isAgyOffloadedMediaRead("run_command", { Path: mediaFile }, home, conv)).toBe(false);
+
+  // Chat guard allows read_file ONLY on this conversation's offloaded media, refusing any other read_file
+  const chatStep = (p: string) => ({
+    event: "step_update",
+    step_update: { step_type: "tool", tool_name: "read_file", tool_info: { parameters: { Path: p } } },
+  });
+  expect(antigravityChatBreach(chatStep(mediaFile), true, acpOpts)).toBeNull();
+  expect(antigravityChatBreach(chatStep(otherConvMedia), true, acpOpts)).toContain("read_file");
+  expect(antigravityChatBreach(chatStep(secretFile), true, acpOpts)).toContain("read_file");
+  expect(antigravityChatBreach(chatStep("/etc/passwd"), true, acpOpts)).toContain("read_file");
+  expect(AGY_SANDBOX_NOTE).toContain("read_file");
+});
