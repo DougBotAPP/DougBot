@@ -109,6 +109,7 @@ import { routineReadKey } from "../routine-script";
 import { addRunStep, steeredMessageIds } from "../runs";
 import { describeWhen } from "../schedule";
 import { REQUEST_SECRET_TOOL } from "../secrets";
+import { TALK_STOPPED, talkRefuses } from "../talk-lane";
 import {
   callTargets,
   checkTeamAction,
@@ -2323,6 +2324,14 @@ export function createToolGateway(deps: {
         if (actions?.length && actions.every(opensPullRequestName)) tool = { ...tool, opensPullRequest: true };
       }
       if (tool.sensitive && tool.asksNobody?.(call.input)) tool = { ...tool, sensitive: false };
+      // The cheap model answering a colleague only reads (docs/adr/doug-0258-talk-lane.md): ahead of every rule below,
+      // so what it may not do is never run, asked of a person nor approved for it.
+      if (await talkRefuses(ctx.db, step, tool)) {
+        return finish(
+          { content: TALK_STOPPED, isError: true, data: { code: "talk.needs_work", refusal: "policy" } },
+          "refused",
+        );
+      }
       const builtIn = isBuiltIn(tool);
       const decides = level === "risky" && (await creatorDecides(ctx, authority));
       // A call that only looks is judged as at the default level: an agent that always asks asks for changes.

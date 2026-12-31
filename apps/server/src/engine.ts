@@ -249,6 +249,7 @@ import {
   stopOrgActiveMeetings,
   streamClosed,
   type ToolSource,
+  talkHolds,
   type VaultDeps,
   type VideoReviewDeps,
   type VoiceDeps,
@@ -1520,7 +1521,8 @@ export function buildEngine(o: EngineOptions) {
    */
   const turnPermissions = async (turn: BrainTurn): Promise<BrainTurnRequest["permissions"]> =>
     // The team's right hand on a plan, or a run an integration app's message started (ADR 0252): our tools only.
-    (await locksTurn(db, await getAgentCached(db, turn.orgId, turn.agentId), turn))
+    // Nor has the cheap model answering a colleague a shell to work in (docs/adr/doug-0258-talk-lane.md).
+    (await talkHolds(db, turn.runId)) || (await locksTurn(db, await getAgentCached(db, turn.orgId, turn.agentId), turn))
       ? RIGHT_HAND_TURN
       : ((await missionTurnPermissions(db, turn)) ?? {
           mode: "work",
@@ -2001,6 +2003,7 @@ export function buildEngine(o: EngineOptions) {
     maxOutputTokens: config.AGENT_MAX_OUTPUT_TOKENS,
     contextMessages: config.AGENT_CONTEXT_MESSAGES,
     promptCacheTtl: config.PROMPT_CACHE_TTL,
+    talkLane: config.AGENT_TALK_LANE === "on",
     blockSpec: (orgId, artifactId, version) => blockSpecAt(artifacts, orgId, artifactId, version),
     maxHops: config.AGENT_MAX_HOPS,
     onTiming: o.onTiming,

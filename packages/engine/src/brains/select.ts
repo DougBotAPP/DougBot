@@ -1626,6 +1626,8 @@ async function sessionFor(
   accountId: string | null,
   options: {
     fresh?: boolean;
+    /** The cheap model's pass (docs/adr/doug-0258-talk-lane.md): a session no other AI of the run ever opens. */
+    talk?: boolean;
     promptKey?: string;
     standingKey?: string;
     asker?: string | null;
@@ -1831,7 +1833,8 @@ async function sessionFor(
       }
     }
   }
-  const sessionId = id ?? brainSessionId(agent.id, `${conversation}:${run.id}`, kind);
+  const own = `${conversation}:${run.id}${options.talk ? ":talk" : ""}`;
+  const sessionId = id ?? brainSessionId(agent.id, own, kind);
   await db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id));
   const resume = id ? await sessionUsed(db, run, kind, sessionId) : false;
   if (!resume) {
@@ -2060,6 +2063,8 @@ export async function resolveBrain(
    */
   options: {
     fresh?: boolean;
+    /** The cheap model's pass (docs/adr/doug-0258-talk-lane.md): a session no other AI of the run ever opens. */
+    talk?: boolean;
     now?: Date;
     promptKey?: string;
     standingKey?: string;

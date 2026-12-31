@@ -327,6 +327,11 @@ describe("loadConfig", () => {
     expect(loadConfig(on).SESSION_SCREENING).toBe(true);
   });
 
+  test("the cheap model answering colleagues is off unless AGENT_TALK_LANE says on", () => {
+    expect(loadConfig(valid).AGENT_TALK_LANE).toBe("off");
+    expect(loadConfig({ ...valid, AGENT_TALK_LANE: "on" }).AGENT_TALK_LANE).toBe("on");
+  });
+
   test("the usage report is on unless TELEMETRY says off (on/off, or any yes/no word)", () => {
     expect(loadConfig(valid).TELEMETRY).toBe("on");
     expect(loadConfig(valid).TELEMETRY_URL).toBe("https://painel.dougbot.app/v1/report");
