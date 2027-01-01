@@ -384,3 +384,83 @@ test("the reserve's renewal wakes the run too, though it waits in its own accoun
   };
   expect(await wakeOnRoom(fx.db, fx.org.id, machineId, "codex", ids.gpt, room as never)).toEqual([run?.id as string]);
 });
+
+test("woken with nothing back yet, the run still waits for the reserve that resets first, and goes on there", async () => {
+  const { fx, machineId, ids } = await world();
+  const reserveBack = iso(3600_000);
+  const seen: string[] = [];
+  const refuses = (name: string, code: "plan_limit" | "failed"): Brain["run"] =>
+    async function* () {
+      seen.push(name);
+      yield { type: "error", code, message: "stopped here", worked: false } as BrainEvent;
+    };
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({ usage: full(iso(3 * 3600_000)) as never })
+    .where(eq(schema.machineAccounts.id, ids.claude));
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({ policy: { maxWindowPercent: 80 }, usage: full(reserveBack) as never })
+    .where(eq(schema.machineAccounts.id, ids.gpt));
+  const handlers = createJobHandlers({
+    ...fx.jobDeps,
+    brains: {
+      claude_code: () => ({ kind: "claude_code", run: refuses("claude", "plan_limit") }),
+      codex: () => ({ kind: "codex", run: refuses("codex", "failed") }),
+    },
+    machines: { status: async (id) => statusOf(id) },
+    planLimitGraceMs: 50,
+  });
+  await postPersonMessage(fx, fx.owner.id, fx.org.id, fx.general.id, { body: "@dev oi" });
+  await drainOutbox(fx.db, handlers);
+  const parked = async () => {
+    const [run] = await fx.db.select().from(schema.agentRuns);
+    const wait = (run?.transcript as { waitingForBrain?: Wait & { waitId: string } } | undefined)?.waitingForBrain;
+    return { id: run?.id as string, wait };
+  };
+  const first = await parked();
+  expect(first.wait?.resetsAt).toBe(reserveBack);
+
+  await handlers["agent_run.execute"]?.(
+    {
+      id: crypto.randomUUID(),
+      orgId: fx.org.id,
+      kind: "agent_run.execute",
+      attempts: 1,
+      maxAttempts: 4,
+      payload: { runId: first.id, wait: first.wait?.waitId },
+    } as never,
+    { finalAttempt: false },
+  );
+  const second = await parked();
+  expect(second.wait?.waitId).not.toBe(first.wait?.waitId);
+  expect(second.wait?.resetsAt).toBe(reserveBack);
+  expect(second.wait?.wakeKeys).toContain(
+    usageWaitKey({ code: "plan_limit", machineId, kind: "codex", accountId: ids.gpt }),
+  );
+  expect(seen).toEqual([]);
+
+  // The reserve's window renews: the run goes on there, its own account still full.
+  await fx.db
+    .update(schema.machineAccounts)
+    .set({
+      usage: {
+        windows: [{ kind: "five_hour", usedPercent: 0, resetsAt: iso(5 * 3600_000) }],
+        source: "turn",
+        at: iso(0),
+      } as never,
+    })
+    .where(eq(schema.machineAccounts.id, ids.gpt));
+  await handlers["agent_run.execute"]?.(
+    {
+      id: crypto.randomUUID(),
+      orgId: fx.org.id,
+      kind: "agent_run.execute",
+      attempts: 1,
+      maxAttempts: 4,
+      payload: { runId: second.id, wait: second.wait?.waitId },
+    } as never,
+    { finalAttempt: false },
+  );
+  expect(seen[0]).toBe("codex");
+});

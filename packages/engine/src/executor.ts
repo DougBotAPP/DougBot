@@ -6637,6 +6637,9 @@ async function executeRunInner(
     const chain = Math.max(next && !next.plan ? next.chain : 0, ring.filter((r) => r.limited).length);
     const leave = Boolean(t.accountMove) && !stays && (own !== null || chain > 1);
     if (leave) await leaveMovedAccount();
+    // The wait separates claims: a run woken with nothing back yet asks its reserves again before it parks. Kept, the
+    // mark ended that look at once, and the second wait knew its own account's reset alone.
+    if (!stays) delete t.failoverTried;
     const first = firstReturn(ring);
     const now = Date.now();
     const currentReset = ring.find((r) => r.accountId === current?.id)?.resetsAt ?? u.resetsAt;

@@ -115,6 +115,14 @@ of failures:
 - Failure cooldowns are held per server process in memory (consistent with `notePlanLimit`), resetting cleanly on
   restart or on the next successful turn.
 
+## Addendum 2026-12-29: a wait at the limit ends the look
+
+The accounts a run tried (`failoverTried`) are kept once per turn and account, so one look never loops. The mark also
+outlived the wait. A run parked at its plan's limit and woken with nothing back yet stopped at the mark, never asked its
+reserves again, and parked until its own account's reset alone, though a reserve renewed hours before. Parking at the
+limit now clears the mark, as the wait for a provider's outage already did: the next look asks the whole order, and the
+wait follows the first account to have room. A turn only its own account may finish keeps it.
+
 ## Addendum 2026-12-29: a passing failure with no known words
 
 A CLI's failure the runner marks `retryable`, with no cause and in words `classifyTurnFailure` doesn't map, read as
