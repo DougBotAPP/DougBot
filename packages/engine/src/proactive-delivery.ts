@@ -31,10 +31,14 @@ interface Outcome {
 
 // Three negative observations on the same agent and subject move ordinary suggestions into the digest.
 // A few successful interactions at a similar hour count towards ranking, never override explicit switches.
+// `declined` counts only what the person did (dismissed, snoozed): a message with no click may well have been read and
+// answered in the chat, so silence defers a bare notice, never work an agent already prepared (doug-0226).
 export function relevance(history: Outcome[], topic: ProactiveTopic, hour: number) {
   let score = 0,
     nearby = 0,
+    asked = 0,
     accepted = 0,
+    dismissed = 0,
     negative = 0;
   for (const entry of history) {
     if (entry.topic !== topic) continue;
@@ -42,10 +46,19 @@ export function relevance(history: Outcome[], topic: ProactiveTopic, hour: numbe
     const bad = entry.status === "dismissed" || entry.ignored;
     if (good) accepted++;
     if (bad) negative++;
-    if (Math.abs(entry.hour - hour) <= 1) nearby += good ? 1 : bad || entry.snoozed ? -1 : 0;
+    if (entry.status === "dismissed") dismissed++;
+    if (Math.abs(entry.hour - hour) <= 1) {
+      nearby += good ? 1 : bad || entry.snoozed ? -1 : 0;
+      asked += good ? 1 : entry.status === "dismissed" || entry.snoozed ? -1 : 0;
+    }
     score += good ? 2 : bad ? -1 : entry.snoozed ? -0.5 : 0;
   }
-  return { score: Math.max(-5, Math.min(5, score + nearby)), digest: negative >= 3 + 2 * accepted || nearby <= -3 };
+  const limit = 3 + 2 * accepted;
+  return {
+    score: Math.max(-5, Math.min(5, score + nearby)),
+    digest: negative >= limit || nearby <= -3,
+    declined: dismissed >= limit || asked <= -3,
+  };
 }
 
 const specialization: Partial<Record<ProactiveTopic, RegExp>> = {
@@ -114,6 +127,7 @@ export async function planInitiatives(
     .map((s) => {
       const learned = relevance(history, s.topic, hour);
       const digestOnly = prefs.topics[s.topic] === "digest" || (!s.urgent && learned.digest);
+      const declined = prefs.topics[s.topic] === "digest" || (!s.urgent && learned.declined);
       const affinity = s.ownerAgentId === agentId ? 20 : specialization[s.topic]?.test(q.role) ? 12 : 0;
       const score =
         (s.urgent ? 100 : 0) +
@@ -121,7 +135,7 @@ export async function planInitiatives(
         affinity +
         learned.score +
         Math.min(12, (s.notice?.rank ?? 0) / 8);
-      return { signal: { ...s, text: cutText(maskCredentials(s.text), 700), digestOnly, affinity }, score };
+      return { signal: { ...s, text: cutText(maskCredentials(s.text), 700), digestOnly, declined, affinity }, score };
     })
     .sort((a, b) => b.score - a.score);
   return { picks: ranked.slice(0, 8).map((x) => x.signal), digest };
@@ -131,7 +145,7 @@ type Plan = Awaited<ReturnType<typeof planInitiatives>>;
 export function initiativeBrief(event: Record<string, unknown>) {
   const plan = event.proactive as (Plan & { allowed?: string[]; disabledTopics?: string[] }) | undefined;
   if (!plan) return "";
-  const lines = plan.picks.map((s, i) => `[${i + 1}] ${s.topic}${s.digestOnly ? " (digest only)" : ""}: ${s.text}`);
+  const lines = plan.picks.map((s, i) => `[${i + 1}] ${s.topic}${s.declined ? " (digest only)" : ""}: ${s.text}`);
   const digest = plan.digest.map((d) => `- ${d.text}`);
   return [
     ...(plan.allowed
@@ -244,6 +258,7 @@ export async function claimInitiative(
       affinity: 20,
       text: q.text,
       digestOnly: false,
+      declined: false,
       sourceRef: { kind: "review", id: brief.review.id },
       expiresAt: new Date(+now + 2 * DAY).toISOString(),
     };
@@ -309,7 +324,7 @@ export async function claimInitiative(
     opening ||
     (q.localLine !== "digest" &&
       prefs.topics[topic] === "instant" &&
-      !(prefs.learning && pick?.digestOnly) &&
+      !(prefs.learning && (q.localLine ? pick?.digestOnly : pick?.declined)) &&
       (!inGoogleMeeting || (prefs.allowUrgent && urgent)) &&
       (await canInterrupt(tx, orgId, userId, settings, now, urgent, q.localLine === "append")));
   const ref =
